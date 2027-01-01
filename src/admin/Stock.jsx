@@ -43,7 +43,7 @@ export default function Stock() {
       <section className="panel">
         {tanks.length === 0 ? <Empty title="Ainda sem tanques" action={<Btn icon="plus" onClick={() => setModal({ tanque: null })}>Registar tanque</Btn>}>Regista cada tanque com o produto e a capacidade.</Empty> : (
           <div className="panel-body stack" style={{ gap: 22 }}>
-            {sides.map(side => {
+            {sides.filter(x => x.tipo === 'combustivel').map(side => {
               const ts = tanks.filter(t => t.side_id === side.id)
               return (
                 <div key={side.id} className="stack" style={{ gap: 10 }}>
@@ -143,7 +143,7 @@ function TankForm({ tank, products, sides, onClose, onSaved }) {
   return (
     <FormModal title={tank ? 'Editar tanque' : 'Novo tanque'} onClose={onClose} onSubmit={save}>
       <Field label="Lado"><Select required value={f.side_id} onChange={set('side_id')} disabled={!!tank}><option value="">Escolher…</option>
-        {sides.map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</Select></Field>
+        {sides.filter(x => x.tipo === 'combustivel').map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</Select></Field>
       <Field label="Nome"><Input required value={f.nome} onChange={set('nome')} placeholder="ex.: Tanque 1 — Gasóleo" /></Field>
       <Field label="Produto"><Select required value={f.product_id} onChange={set('product_id')} disabled={!!tank}><option value="">Escolher…</option>
         {products.filter(p => p.tipo === 'combustivel').map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</Select></Field>

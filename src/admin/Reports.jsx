@@ -20,15 +20,16 @@ export default function Reports() {
       q(supabase.from('tank_usage').select('tank_id, litros').gte('created_at', dayStart(per.de)).lte('created_at', dayEnd(per.ate))),
     ])
     const ids = shifts.map(s => s.id)
-    let readings = [], other = []
+    let readings = [], other = [], services = []
     for (const part of chunk(ids, 150)) {
-      const [r, o] = await Promise.all([
+      const [r, o, sv] = await Promise.all([
         q(supabase.from('shift_readings').select('shift_id, hose_id, product_id, litros, valor').in('shift_id', part)),
         q(supabase.from('other_sales').select('shift_id, product_id, quantidade, total').in('shift_id', part)),
+        q(supabase.from('area_services').select('shift_id, service_type_id, descricao, feito_por, quantidade, valor').in('shift_id', part)),
       ])
-      readings = readings.concat(r); other = other.concat(o)
+      readings = readings.concat(r); other = other.concat(o); services = services.concat(sv)
     }
-    return { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage }
+    return { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage, services }
   }, [per.de, per.ate])
 
   const set = (k) => (e) => setPer(p => ({ ...p, [k]: e.target.value }))
@@ -44,7 +45,7 @@ export default function Reports() {
   if (loading && !data) return <div className="stack">{head}<Loading /></div>
   if (error) return <div className="stack">{head}<ErrorNote error={error} onRetry={reload} /></div>
 
-  const { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage } = data
+  const { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage, services } = data
   const prod = byId(products), prof = byId(profiles), cli = byId(clients), hose = byId(hoses)
   const tag = `${per.de}_${per.ate}`
 
@@ -72,6 +73,18 @@ export default function Reports() {
   const porLado = Object.fromEntries(sides.map(x => [x.id, { n: 0, vendas: 0, credito: 0, dif: 0, l: {} }]))
   shifts.forEach(s => { const o = porLado[s.side_id]; if (!o) return; o.n++; o.vendas += Number(s.total_bomba) + Number(s.total_outras); o.credito += Number(s.total_credito); o.dif += Number(s.diferenca) })
   readings.forEach(r => { const o = porLado[sideOf[r.shift_id]]; if (o) o.l[r.product_id] = (o.l[r.product_id] || 0) + Number(r.litros) })
+
+  // 2c. Serviços (Lavagem, Recauchutagem) por tipo e por trabalhador
+  const sideTipo = Object.fromEntries(sides.map(x => [x.id, x.tipo]))
+  const svc = services.filter(x => ['lavagem', 'recauchutagem'].includes(sideTipo[sideOf[x.shift_id]]))
+  const porServico = {}, porTrab = {}
+  svc.forEach(x => {
+    const k = sideTipo[sideOf[x.shift_id]] + '|' + (x.descricao || 'Outro')
+    porServico[k] = porServico[k] || { n: 0, valor: 0 }; porServico[k].n += Number(x.quantidade); porServico[k].valor += Number(x.valor)
+    const w = (x.feito_por || '—') + '|' + sideTipo[sideOf[x.shift_id]]
+    porTrab[w] = porTrab[w] || { n: 0, valor: 0 }; porTrab[w].n += Number(x.quantidade); porTrab[w].valor += Number(x.valor)
+  })
+  const TIPO_NOME = { lavagem: 'Lavagem', recauchutagem: 'Recauchutagem' }
 
   // 3. Por operador
   const porOp = {}
@@ -103,12 +116,27 @@ export default function Reports() {
         <div><div className="v">{shifts.length}</div><div className="l">Turnos fechados</div></div>
       </div>
 
-      <Section title="Por lado" onCSV={() => downloadCSV(`lados_${tag}.csv`, [['Lado', 'Turnos', ...fuels.map(p => p.nome + ' (L)'), 'Vendas', 'Crédito', 'Diferença'], ...sides.map(x => [x.nome, porLado[x.id].n, ...fuels.map(p => porLado[x.id].l[p.id] || 0), porLado[x.id].vendas, porLado[x.id].credito, porLado[x.id].dif])])}>
-        <table className="t"><thead><tr><th>Lado</th><th className="right">Turnos</th>{fuels.map(p => <th key={p.id} className="right">{p.nome}</th>)}<th className="right">Vendas</th><th className="right">Crédito</th><th className="right">Diferença</th></tr></thead>
+      <Section title="Por área" onCSV={() => downloadCSV(`areas_${tag}.csv`, [['Área', 'Turnos', ...fuels.map(p => p.nome + ' (L)'), 'Vendas', 'Crédito', 'Diferença'], ...sides.map(x => [x.nome, porLado[x.id].n, ...fuels.map(p => porLado[x.id].l[p.id] || 0), porLado[x.id].vendas, porLado[x.id].credito, porLado[x.id].dif])])}>
+        <table className="t"><thead><tr><th>Área</th><th className="right">Turnos</th>{fuels.map(p => <th key={p.id} className="right">{p.nome}</th>)}<th className="right">Vendas</th><th className="right">Crédito</th><th className="right">Diferença</th></tr></thead>
           <tbody>{sides.map(x => { const o = porLado[x.id]; return (
             <tr key={x.id}><td><b>{x.nome}</b></td><td className="right num">{o.n}</td>{fuels.map(p => <td key={p.id} className="right num">{lt(o.l[p.id] || 0)}</td>)}
               <td className="right num"><b>{mt(o.vendas)}</b></td><td className="right num">{mt(o.credito)}</td><td className={`right num ${o.dif < 0 ? 'neg' : ''}`}><b>{mt(o.dif)}</b></td></tr>) })}</tbody></table>
       </Section>
+
+      {svc.length > 0 && (
+        <div className="grid2" style={{ alignItems: 'start' }}>
+          <Section title="Serviços por tipo" onCSV={() => downloadCSV(`servicos_${tag}.csv`, [['Área', 'Serviço', 'Quantidade', 'Valor'], ...Object.entries(porServico).map(([k, v]) => [TIPO_NOME[k.split('|')[0]], k.split('|')[1], v.n, v.valor])])}>
+            <table className="t"><thead><tr><th>Serviço</th><th className="right">Qtd</th><th className="right">Valor</th></tr></thead>
+              <tbody>{Object.entries(porServico).sort((a, b) => b[1].valor - a[1].valor).map(([k, v]) => (
+                <tr key={k}><td>{k.split('|')[1]}<div className="muted" style={{ fontSize: 12 }}>{TIPO_NOME[k.split('|')[0]]}</div></td><td className="right num">{n2(v.n)}</td><td className="right num"><b>{mt(v.valor)}</b></td></tr>))}</tbody></table>
+          </Section>
+          <Section title="Serviços por trabalhador" onCSV={() => downloadCSV(`trabalhadores_${tag}.csv`, [['Trabalhador', 'Área', 'Serviços', 'Valor'], ...Object.entries(porTrab).map(([k, v]) => [k.split('|')[0], TIPO_NOME[k.split('|')[1]], v.n, v.valor])])}>
+            <table className="t"><thead><tr><th>Trabalhador</th><th className="right">Serviços</th><th className="right">Valor</th></tr></thead>
+              <tbody>{Object.entries(porTrab).sort((a, b) => b[1].valor - a[1].valor).map(([k, v]) => (
+                <tr key={k}><td><b>{k.split('|')[0]}</b><div className="muted" style={{ fontSize: 12 }}>{TIPO_NOME[k.split('|')[1]]}</div></td><td className="right num">{n2(v.n)}</td><td className="right num"><b>{mt(v.valor)}</b></td></tr>))}</tbody></table>
+          </Section>
+        </div>
+      )}
 
       <Section title="Vendas por produto" onCSV={() => downloadCSV(`vendas_produto_${tag}.csv`, [['Produto', 'Quantidade', 'Unidade', 'Valor'], ...prodRows.map(([pid, v]) => [prod[pid]?.nome, v.qtd, prod[pid]?.unidade, v.valor])])}>
         {prodRows.length === 0 ? <Empty title="Sem vendas no período" /> : (

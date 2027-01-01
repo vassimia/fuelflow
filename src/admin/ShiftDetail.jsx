@@ -41,6 +41,8 @@ export default function ShiftDetail({ id, go }) {
 
   const operador = profiles[shift.operador_id]?.nome || '—'
   const lado = data.sides[shift.side_id]?.nome || ''
+  const tipo = data.sides[shift.side_id]?.tipo || 'combustivel'
+  const services = data.services || []
   const imprimir = () => printDoc(<ShiftDoc {...data} operador={operador} lado={lado} />)
 
   return (
@@ -66,7 +68,24 @@ export default function ShiftDetail({ id, go }) {
         {aberto && <div className="note warn" style={{ marginTop: 8 }}>Turno em curso: os valores abaixo são provisórios. O operador fecha o turno no telemóvel, ou podes fechá-lo aqui.</div>}
       </div>
 
-      <section className="panel">
+      {services.length > 0 && (
+        <section className="panel">
+          <div className="panel-head"><h2>{tipo === 'loja' ? 'Vendas da loja' : 'Serviços'}</h2><div className="spacer" /><b className="num">{services.length} · {mt(services.reduce((a, x) => a + Number(x.valor), 0))}</b></div>
+          <div className="table-wrap"><table className="t">
+            <thead><tr><th>Hora</th><th>{tipo === 'loja' ? 'Descrição' : 'Serviço'}</th>{tipo !== 'loja' && <><th>Matrícula</th><th>Feito por</th></>}<th className="right">Valor</th><th /></tr></thead>
+            <tbody>{services.map(x => (
+              <tr key={x.id}>
+                <td className="num">{hm(x.created_at)}</td><td>{x.descricao}{Number(x.quantidade) !== 1 ? ` × ${n2(x.quantidade)}` : ''}</td>
+                {tipo !== 'loja' && <><td><b>{x.matricula}</b></td><td>{x.feito_por}</td></>}
+                <td className="right num"><b>{mt(x.valor)}</b></td>
+                <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar('area_services', x, 'este registo')}>✕</button></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </section>
+      )}
+
+      {tipo === 'combustivel' && <section className="panel">
         <div className="panel-head"><h2>Leituras das mangueiras</h2><div className="spacer" /><span className="num muted">{lt(litros)} no total</span></div>
         <ShiftReadings readings={readings} hoses={hoses} products={products} />
         {aberto && (
@@ -74,7 +93,7 @@ export default function ShiftDetail({ id, go }) {
             {readings.map(r => <Btn key={r.id} small variant="secondary" icon="edit" onClick={() => editarFinal(r)}>Final {hoses[r.hose_id]?.codigo}</Btn>)}
           </div>
         )}
-      </section>
+      </section>}
 
       {data.switches.length > 0 && (
         <section className="panel">
@@ -94,7 +113,7 @@ export default function ShiftDetail({ id, go }) {
       )}
 
       <div className="grid2" style={{ alignItems: 'start' }}>
-        <section className="panel">
+        {(tipo === 'combustivel' || credit.length > 0) && <section className="panel">
           <div className="panel-head"><h2>Lançamentos a crédito</h2><div className="spacer" /><b className="num">{mt(credit.reduce((a, c) => a + Number(c.total), 0))}</b></div>
           {credit.length === 0 ? <div className="panel-body muted">Nenhum lançamento neste turno.</div> : (
             <div className="table-wrap"><table className="t"><tbody>
@@ -110,12 +129,12 @@ export default function ShiftDetail({ id, go }) {
               ))}
             </tbody></table></div>
           )}
-        </section>
+        </section>}
 
         <section className="panel">
           <div className="panel-head"><h2>Fecho de caixa</h2></div>
           <div className="panel-body stack">
-            <ShiftTotals totals={totals} />
+            <ShiftTotals totals={totals} tipo={tipo} />
           </div>
         </section>
       </div>
@@ -125,7 +144,7 @@ export default function ShiftDetail({ id, go }) {
           <div className="panel-head"><h2>Valores entregues</h2></div>
           <div className="panel-body"><CashList cash={cash} onDelete={(c) => apagar('cash_entries', c, 'este valor')} /></div>
         </section>
-        <section className="panel">
+        {(tipo === 'combustivel' || other.length > 0) && <section className="panel">
           <div className="panel-head"><h2>Outras vendas</h2></div>
           <div className="panel-body">
             {other.length === 0 ? <p className="muted">Nenhuma.</p> : (
@@ -140,20 +159,22 @@ export default function ShiftDetail({ id, go }) {
               </tbody></table>
             )}
           </div>
-        </section>
+        </section>}
       </div>
     </div>
   )
 }
 
-function ShiftDoc({ shift, readings, credit, other, cash, totals, hoses, products, clients, operador, lado }) {
+function ShiftDoc({ shift, readings, credit, other, cash, totals, hoses, products, clients, operador, lado, services = [] }) {
   return (
     <div className="doc">
       <div className="doc-head"><div><h1>Fecho de turno #{shift.id} — {lado}</h1><div>{operador}</div></div>
         <div style={{ textAlign: 'right' }}>{dtt(shift.aberto_em)}<br />até {dtt(shift.fechado_em)}</div></div>
-      <table><thead><tr><th>Bomba</th><th>Mangueira</th><th>Produto</th><th className="r">Inicial</th><th className="r">Final</th><th className="r">Litros</th><th className="r">Preço</th><th className="r">Valor</th></tr></thead>
+      {services.length > 0 && <table><thead><tr><th>Hora</th><th>Serviço / venda</th><th>Matrícula</th><th>Feito por</th><th className="r">Valor</th></tr></thead>
+        <tbody>{services.map(x => <tr key={x.id}><td>{hm(x.created_at)}</td><td>{x.descricao}</td><td>{x.matricula || ''}</td><td>{x.feito_por || ''}</td><td className="r">{n2(x.valor)}</td></tr>)}</tbody></table>}
+      {readings.length > 0 && <table><thead><tr><th>Bomba</th><th>Mangueira</th><th>Produto</th><th className="r">Inicial</th><th className="r">Final</th><th className="r">Litros</th><th className="r">Preço</th><th className="r">Valor</th></tr></thead>
         <tbody>{readings.map(r => <tr key={r.id}><td>{hoses[r.hose_id]?.bomba}</td><td>{hoses[r.hose_id]?.codigo}</td><td>{products[r.product_id]?.nome}</td>
-          <td className="r">{n2(r.leitura_inicial)}</td><td className="r">{n2(r.leitura_final)}</td><td className="r">{n2(r.litros)}</td><td className="r">{n2(r.preco)}</td><td className="r">{n2(r.valor)}</td></tr>)}</tbody></table>
+          <td className="r">{n2(r.leitura_inicial)}</td><td className="r">{n2(r.leitura_final)}</td><td className="r">{n2(r.litros)}</td><td className="r">{n2(r.preco)}</td><td className="r">{n2(r.valor)}</td></tr>)}</tbody></table>}
       {credit.length > 0 && <table><thead><tr><th>Crédito — cliente</th><th>Req.</th><th>Matrícula</th><th className="r">Qtd</th><th className="r">Total</th></tr></thead>
         <tbody>{credit.map(c => <tr key={c.id}><td>{clients[c.client_id]?.nome}</td><td>{c.requisicao}</td><td>{c.matricula}</td><td className="r">{n2(c.quantidade)} {products[c.product_id]?.nome}</td><td className="r">{n2(c.total)}</td></tr>)}</tbody></table>}
       {other.length > 0 && <table><thead><tr><th>Outras vendas</th><th className="r">Qtd</th><th className="r">Total</th></tr></thead>
@@ -161,8 +182,8 @@ function ShiftDoc({ shift, readings, credit, other, cash, totals, hoses, product
       <table><thead><tr><th>Valores entregues</th><th className="r">Valor</th></tr></thead>
         <tbody>{cash.map(c => <tr key={c.id}><td>{METODOS_CAIXA[c.metodo]}{c.tipo === 'despesa' ? ' (despesa)' : ''} {c.referencia || ''} {c.notas || ''}</td><td className="r">{n2(c.valor)}</td></tr>)}</tbody></table>
       <table style={{ width: '50%', marginLeft: 'auto' }}><tbody>
-        <tr><td>Vendas nas bombas</td><td className="r">{n2(totals.total_bomba)}</td></tr>
-        <tr><td>Outras vendas</td><td className="r">{n2(totals.total_outras)}</td></tr>
+        {readings.length > 0 && <tr><td>Vendas nas bombas</td><td className="r">{n2(totals.total_bomba)}</td></tr>}
+        <tr><td>{readings.length > 0 ? 'Outras vendas' : 'Serviços / vendas'}</td><td className="r">{n2(totals.total_outras)}</td></tr>
         <tr><td>Crédito</td><td className="r">− {n2(totals.total_credito)}</td></tr>
         <tr><td><b>A entregar</b></td><td className="r"><b>{n2(totals.total_esperado)}</b></td></tr>
         <tr><td>Entregue</td><td className="r">{n2(totals.total_declarado)}</td></tr>

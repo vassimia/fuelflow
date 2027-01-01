@@ -2,6 +2,8 @@ import { supabase, q } from './supabase.js'
 
 export const getProducts = () => q(supabase.from('products').select('*').order('ordem').order('nome'))
 export const getSides = () => q(supabase.from('sides').select('*').order('ordem').order('nome'))
+export const getServiceTypes = () => q(supabase.from('service_types').select('*').order('area_tipo').order('ordem').order('nome'))
+export const TIPOS_AREA = { combustivel: 'Bombas', loja: 'Loja', lavagem: 'Lavagem', recauchutagem: 'Recauchutagem' }
 export const getTanks = () => q(supabase.from('tanks').select('*').order('nome'))
 export const getHoses = () => q(supabase.from('hoses').select('*').order('ordem').order('codigo'))
 export const getClients = () => q(supabase.from('clients').select('*').order('nome'))
@@ -17,13 +19,14 @@ export async function shiftTotals(shiftId) {
 
 // Carrega tudo o que um turno precisa
 export async function loadShift(id) {
-  const [shift, readings, credit, other, cash, switches] = await Promise.all([
+  const [shift, readings, credit, other, cash, switches, services] = await Promise.all([
     q(supabase.from('shifts').select('*').eq('id', id).single()),
     q(supabase.from('shift_readings').select('*').eq('shift_id', id).order('id')),
     q(supabase.from('credit_sales').select('*').eq('shift_id', id).order('created_at')),
     q(supabase.from('other_sales').select('*').eq('shift_id', id).order('created_at')),
     q(supabase.from('cash_entries').select('*').eq('shift_id', id).order('created_at')),
     q(supabase.from('tank_switches').select('*, switch_readings(*)').eq('shift_id', id).order('feito_em')),
+    q(supabase.from('area_services').select('*').eq('shift_id', id).order('created_at')),
   ])
   const totals = shift.estado === 'aberto' ? await shiftTotals(id) : shift
   // Mangueiras pela ordem da bomba
@@ -33,5 +36,5 @@ export async function loadShift(id) {
   // Último contador registado numa troca de tanque, por mangueira
   const lastSwitch = {}
   for (const sw of switches) for (const r of sw.switch_readings || []) lastSwitch[r.hose_id] = Number(r.leitura)
-  return { shift, readings, credit, other, cash, totals, switches, lastSwitch }
+  return { shift, readings, credit, other, cash, totals, switches, lastSwitch, services }
 }

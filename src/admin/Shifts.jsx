@@ -33,7 +33,7 @@ export default function Shifts({ go }) {
 
   function exportar() {
     downloadCSV(`turnos_${f.de}_${f.ate}.csv`, [
-      ['Turno', 'Lado', 'Operador', 'Abertura', 'Fecho', 'Estado', 'Vendas bomba', 'Outras', 'Crédito', 'A entregar', 'Entregue', 'Diferença'],
+      ['Turno', 'Área', 'Operador', 'Abertura', 'Fecho', 'Estado', 'Vendas bomba', 'Outras', 'Crédito', 'A entregar', 'Entregue', 'Diferença'],
       ...shifts.map(s => [s.id, sides[s.side_id]?.nome, profiles[s.operador_id]?.nome, dtt(s.aberto_em), dtt(s.fechado_em), s.estado,
         s.total_bomba, s.total_outras, s.total_credito, s.total_esperado, s.total_declarado, s.diferenca]),
     ])
@@ -53,7 +53,7 @@ export default function Shifts({ go }) {
             <option value="">Todos</option><option value="aberto">Abertos</option><option value="fechado">Fechados (por validar)</option><option value="validado">Validados</option>
           </Select>
         </Field>
-        <Field label="Lado">
+        <Field label="Área">
           <Select value={f.lado} onChange={set('lado')}>
             <option value="">Todos</option>
             {(data?.sides || []).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}
@@ -73,7 +73,7 @@ export default function Shifts({ go }) {
           <div className="table-wrap">
             <table className="t">
               <thead><tr>
-                <th>#</th><th>Lado</th><th>Operador</th><th>Abertura</th><th>Duração</th><th>Estado</th>
+                <th>#</th><th>Área</th><th>Operador</th><th>Abertura</th><th>Duração</th><th>Estado</th>
                 <th className="right">Vendas</th><th className="right">Crédito</th><th className="right">A entregar</th><th className="right">Entregue</th><th className="right">Diferença</th>
               </tr></thead>
               <tbody>

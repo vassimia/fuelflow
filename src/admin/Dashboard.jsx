@@ -65,7 +65,7 @@ export default function Dashboard({ go }) {
 
       <div className="grid2" style={{ alignItems: 'start' }}>
         <section className="panel">
-          <div className="panel-head"><h2>Lados agora</h2><div className="spacer" /><Btn small variant="ghost" onClick={() => go('turnos')}>Ver turnos</Btn></div>
+          <div className="panel-head"><h2>Áreas agora</h2><div className="spacer" /><Btn small variant="ghost" onClick={() => go('turnos')}>Ver turnos</Btn></div>
           <table className="t"><tbody>
             {sides.filter(x => x.activo).map(side => {
               const s = openShifts.find(o => o.side_id === side.id)
@@ -84,7 +84,7 @@ export default function Dashboard({ go }) {
           <div className="panel-head"><h2>Tanques</h2><div className="spacer" /><Btn small variant="ghost" onClick={() => go('stock')}>Gerir</Btn></div>
           <div className="panel-body stack">
             {tanks.filter(t => t.activo).length === 0 ? <Empty title="Sem tanques registados" action={<Btn small onClick={() => go('stock')}>Registar tanque</Btn>} /> :
-              sides.map(side => {
+              sides.filter(x => x.tipo === 'combustivel').map(side => {
                 const ts = tanks.filter(t => t.activo && t.side_id === side.id)
                 if (!ts.length) return null
                 return <div key={side.id} className="stack" style={{ gap: 10 }}><h3>{side.nome}</h3>{ts.map(t => <TankBar key={t.id} tank={t} product={prodById[t.product_id]} />)}</div>

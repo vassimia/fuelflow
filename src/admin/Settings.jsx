@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { supabase, signupClient, q, traduzErro } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { getProducts, getTanks, getHoses, getProfiles, getSettings, getSides, byId } from '../lib/refs.js'
+import { getProducts, getTanks, getHoses, getProfiles, getSettings, getSides, getServiceTypes, TIPOS_AREA, byId } from '../lib/refs.js'
 import { mt, n2, dtt, parseNum, TIPOS_PRODUTO } from '../lib/format.js'
 import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input, Select, Textarea, FormModal, Tag, Meter, useAction, confirmar } from '../components/ui.jsx'
 
-const TABS = [['empresa', 'Empresa'], ['produtos', 'Produtos e preços'], ['mangueiras', 'Bombas e mangueiras'], ['utilizadores', 'Utilizadores'], ['conta', 'A minha conta']]
+const TABS = [['empresa', 'Empresa'], ['produtos', 'Produtos e preços'], ['mangueiras', 'Bombas e mangueiras'], ['areas', 'Áreas e serviços'], ['utilizadores', 'Utilizadores'], ['conta', 'A minha conta']]
 
 export default function Settings({ profile, tab = 'empresa', go }) {
   const current = TABS.some(([k]) => k === tab) ? tab : 'empresa'
@@ -17,6 +17,7 @@ export default function Settings({ profile, tab = 'empresa', go }) {
       {current === 'produtos' && <Products />}
       {current === 'mangueiras' && <Hoses />}
       {current === 'utilizadores' && <Users profile={profile} />}
+      {current === 'areas' && <AreasServices />}
       {current === 'conta' && <MyAccount profile={profile} />}
     </div>
   )
@@ -135,9 +136,9 @@ function Hoses() {
   const prod = byId(data.products)
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <div className="row"><p className="muted">Cada lado tem o seu fecho de turno. O contador de cada mangueira é a leitura com que o próximo turno desse lado começa.</p><div className="spacer" />
+      <div className="row"><p className="muted">Lado A, Lado B e Posto AMAD, cada um com o seu fecho de turno. O contador de cada mangueira é a leitura com que o próximo turno desse lado começa.</p><div className="spacer" />
         <Btn icon="plus" onClick={() => setModal({ h: null })} disabled={!data.products.length}>Nova mangueira</Btn></div>
-      {data.sides.map(side => {
+      {data.sides.filter(x => x.tipo === 'combustivel').map(side => {
         const hs = data.hoses.filter(h => h.side_id === side.id)
         const emTurno = hs.some(h => data.busy.has(h.id))
         return (
@@ -225,7 +226,7 @@ function HoseForm({ hose, busy, products, tanks, sides, onClose, onSaved }) {
   const fuel = products.filter(p => p.tipo === 'combustivel')
   return (
     <FormModal title={hose ? `Editar ${hose.codigo}` : 'Nova mangueira'} onClose={onClose} onSubmit={save}>
-      <Field label="Lado"><Select required value={f.side_id} onChange={set('side_id')}><option value="">Escolher…</option>{sides.map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</Select></Field>
+      <Field label="Lado"><Select required value={f.side_id} onChange={set('side_id')}><option value="">Escolher…</option>{sides.filter(x => x.tipo === 'combustivel').map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</Select></Field>
       <div className="grid2">
         <Field label="Bomba" hint="ex.: BOMBA 1"><Input required value={f.bomba} onChange={set('bomba')} /></Field>
         <Field label="Código" hint="ex.: B1 - D"><Input required value={f.codigo} onChange={set('codigo')} /></Field>
@@ -242,20 +243,96 @@ function HoseForm({ hose, busy, products, tanks, sides, onClose, onSaved }) {
   )
 }
 
+// ---------------------------------------------------------------- Áreas e serviços
+function AreasServices() {
+  const act = useAction()
+  const [modal, setModal] = useState(null)
+  const { data, loading, error, reload } = useData(async () => ({ sides: await getSides(), types: await getServiceTypes() }))
+  if (loading && !data) return <Loading />
+  if (error) return <ErrorNote error={error} onRetry={reload} />
+  const renomear = (x) => {
+    const v = window.prompt('Nome da área', x.nome)
+    if (v && v.trim() && v.trim() !== x.nome) act(() => q(supabase.from('sides').update({ nome: v.trim() }).eq('id', x.id)), 'Área renomeada').then(ok => ok && reload())
+  }
+  const toggle = (x) => act(() => q(supabase.from('sides').update({ activo: !x.activo }).eq('id', x.id)), x.activo ? 'Área desactivada' : 'Área activada').then(ok => ok && reload())
+  const grupos = [['lavagem', 'Lavagem'], ['recauchutagem', 'Recauchutagem']]
+  return (
+    <div className="stack" style={{ gap: 18 }}>
+      <section className="panel">
+        <div className="panel-head"><h2>Áreas do posto</h2><span className="muted">Cada área tem o seu turno e fecho de caixa</span></div>
+        <table className="t"><tbody>{data.sides.map(x => (
+          <tr key={x.id}>
+            <td><b>{x.nome}</b></td><td>{TIPOS_AREA[x.tipo]}</td>
+            <td>{x.activo ? <Tag kind="validado">Activa</Tag> : <Tag>Inactiva</Tag>}</td>
+            <td className="right" style={{ whiteSpace: 'nowrap' }}>
+              <Btn small variant="ghost" icon="edit" onClick={() => renomear(x)}>Renomear</Btn>
+              <Btn small variant="ghost" onClick={() => toggle(x)}>{x.activo ? 'Desactivar' : 'Activar'}</Btn>
+            </td>
+          </tr>
+        ))}</tbody></table>
+      </section>
+      {grupos.map(([tipo, titulo]) => {
+        const ts = data.types.filter(t => t.area_tipo === tipo)
+        return (
+          <section key={tipo} className="panel">
+            <div className="panel-head"><h2>Serviços — {titulo}</h2><div className="spacer" /><Btn small icon="plus" onClick={() => setModal({ tipo, s: null })}>Novo serviço</Btn></div>
+            {ts.length === 0 ? <Empty title="Sem serviços" /> : (
+              <table className="t"><tbody>{ts.map(t => (
+                <tr key={t.id}>
+                  <td><b>{t.nome}</b></td>
+                  <td className="right num">{Number(t.preco) > 0 ? mt(t.preco) : <span className="muted">preço livre</span>}</td>
+                  <td>{t.activo ? <Tag kind="validado">Activo</Tag> : <Tag>Inactivo</Tag>}</td>
+                  <td className="right"><Btn small variant="ghost" icon="edit" onClick={() => setModal({ tipo, s: t })}>Editar</Btn></td>
+                </tr>
+              ))}</tbody></table>
+            )}
+          </section>
+        )
+      })}
+      <p className="muted" style={{ fontSize: 13 }}>Com preço na tabela, o operador não consegue cobrar outro valor. Com preço 0 ("preço livre"), o operador escreve o valor cobrado.</p>
+      {modal && <ServiceTypeForm tipo={modal.tipo} item={modal.s} onClose={() => setModal(null)} onSaved={reload} />}
+    </div>
+  )
+}
+
+function ServiceTypeForm({ tipo, item, onClose, onSaved }) {
+  const [f, setF] = useState({ nome: item?.nome || '', preco: item?.preco ?? '', activo: item?.activo ?? true, ordem: item?.ordem ?? 10 })
+  const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
+  async function save() {
+    const preco = parseNum(f.preco) ?? 0
+    if (preco < 0) throw new Error('Preço inválido.')
+    const row = { area_tipo: tipo, nome: f.nome.trim(), preco, activo: f.activo, ordem: Number(f.ordem) || 0 }
+    if (item) await q(supabase.from('service_types').update(row).eq('id', item.id))
+    else await q(supabase.from('service_types').insert(row))
+    onSaved()
+    return item ? 'Serviço actualizado' : 'Serviço criado'
+  }
+  return (
+    <FormModal title={item ? `Editar ${item.nome}` : 'Novo serviço'} onClose={onClose} onSubmit={save}>
+      <Field label="Nome"><Input required value={f.nome} onChange={set('nome')} /></Field>
+      <Field label="Preço (MT)" hint="0 = o operador escreve o valor"><Input value={f.preco} onChange={set('preco')} inputMode="decimal" /></Field>
+      <Field label="Ordem na lista"><Input type="number" value={f.ordem} onChange={set('ordem')} /></Field>
+      {item && <label className="check"><input type="checkbox" checked={f.activo} onChange={set('activo')} />Serviço activo</label>}
+    </FormModal>
+  )
+}
+
 // ---------------------------------------------------------------- Utilizadores
 function Users({ profile }) {
   const act = useAction()
   const [modal, setModal] = useState(null)
-  const { data, loading, error, reload } = useData(getProfiles)
-  if (loading && !data) return <Loading />
+  const { data: all, loading, error, reload } = useData(async () => ({ profiles: await getProfiles(), sides: await getSides() }))
+  if (loading && !all) return <Loading />
   if (error) return <ErrorNote error={error} onRetry={reload} />
+  const data = all.profiles, sides = all.sides
+  const sideName = byId(sides)
   const upd = (p, row, msg) => act(() => q(supabase.from('profiles').update(row).eq('id', p.id)), msg).then(ok => ok && reload())
   return (
     <div className="stack">
       <div className="row"><p className="muted">Os operadores entram com o nome de utilizador e a senha que definires aqui.</p><div className="spacer" />
         <Btn icon="plus" onClick={() => setModal('novo')}>Novo operador</Btn></div>
       <section className="panel"><div className="table-wrap"><table className="t">
-        <thead><tr><th>Nome</th><th>Utilizador</th><th>Função</th><th>Estado</th><th /></tr></thead>
+        <thead><tr><th>Nome</th><th>Utilizador</th><th>Função</th><th>Áreas</th><th>Estado</th><th /></tr></thead>
         <tbody>{data.map(p => {
           const me = p.id === profile.id
           return (
@@ -263,6 +340,8 @@ function Users({ profile }) {
               <td><b>{p.nome}</b>{me && <span className="muted"> (tu)</span>}<div className="muted" style={{ fontSize: 12 }}>{p.email}</div></td>
               <td className="num">{p.username}</td>
               <td>{p.role === 'admin' ? 'Administrador' : 'Operador'}</td>
+              <td>{p.role === 'admin' ? <span className="muted">Todas</span> : (p.areas || []).length ? <div className="row" style={{ gap: 4 }}>{p.areas.map(a => <Tag key={a}>{sideName[a]?.nome}</Tag>)}</div> : <span className="neg">Nenhuma</span>}
+                {p.role !== 'admin' && <Btn small variant="ghost" icon="edit" onClick={() => setModal({ areas: p })}>Áreas</Btn>}</td>
               <td>{p.activo ? <Tag kind="validado">Activo</Tag> : <Tag kind="red">Inactivo</Tag>}</td>
               <td className="right" style={{ whiteSpace: 'nowrap' }}>
                 <Btn small variant="ghost" onClick={() => setModal({ senha: p })}>Definir senha</Btn>
@@ -273,7 +352,8 @@ function Users({ profile }) {
           )
         })}</tbody>
       </table></div></section>
-      {modal === 'novo' && <NewOperator admin={profile} onClose={() => setModal(null)} onSaved={reload} />}
+      {modal === 'novo' && <NewOperator admin={profile} sides={sides} onClose={() => setModal(null)} onSaved={reload} />}
+      {modal?.areas && <AreasForm user={modal.areas} sides={sides} onClose={() => setModal(null)} onSaved={reload} />}
       {modal?.senha && <SetPassword user={modal.senha} onClose={() => setModal(null)} />}
     </div>
   )
@@ -286,13 +366,44 @@ function operatorEmail(adminEmail, username) {
   return `${local.split('+')[0]}+${username}@${domain}`
 }
 
-function NewOperator({ admin, onClose, onSaved }) {
+function AreaPicker({ sides, value, onChange }) {
+  const toggle = (id) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id])
+  return (
+    <div className="field">
+      <span>Áreas onde pode trabalhar</span>
+      <div className="grid2" style={{ gap: 6 }}>
+        {sides.filter(x => x.activo).map(x => (
+          <label key={x.id} className="check"><input type="checkbox" checked={value.includes(x.id)} onChange={() => toggle(x.id)} />{x.nome}</label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AreasForm({ user, sides, onClose, onSaved }) {
+  const [areas, setAreas] = useState(user.areas || [])
+  async function save() {
+    await q(supabase.from('profiles').update({ areas }).eq('id', user.id))
+    onSaved()
+    return `Áreas de ${user.nome} guardadas`
+  }
+  return (
+    <FormModal title={`Áreas de ${user.nome}`} onClose={onClose} onSubmit={save}>
+      <AreaPicker sides={sides} value={areas} onChange={setAreas} />
+      {areas.length === 0 && <div className="note warn">Sem nenhuma área, {user.nome} não consegue abrir turnos.</div>}
+    </FormModal>
+  )
+}
+
+function NewOperator({ admin, sides, onClose, onSaved }) {
   const [f, setF] = useState({ nome: '', username: '', password: '' })
+  const [areas, setAreas] = useState([])
   const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.value }))
   const username = f.username.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9._-]/g, '')
   async function save() {
     if (username.length < 3) throw new Error('O nome de utilizador deve ter pelo menos 3 letras ou números.')
     if (f.password.length < 6) throw new Error('A senha deve ter pelo menos 6 caracteres.')
+    if (!areas.length) throw new Error('Escolhe pelo menos uma área onde o operador pode trabalhar.')
     const exists = await q(supabase.from('profiles').select('id').eq('username', username))
     if (exists.length) throw new Error('Esse nome de utilizador já existe.')
     const { data, error } = await signupClient.auth.signUp({
@@ -302,7 +413,7 @@ function NewOperator({ admin, onClose, onSaved }) {
     if (error) throw new Error(traduzErro(error.message))
     const uid = data.user?.id
     if (!uid) throw new Error('Não foi possível criar o utilizador.')
-    await q(supabase.from('profiles').update({ activo: true, nome: f.nome.trim() }).eq('id', uid))
+    await q(supabase.from('profiles').update({ activo: true, nome: f.nome.trim(), areas }).eq('id', uid))
     await q(supabase.rpc('admin_confirm_user', { p_user_id: uid }))
     await signupClient.auth.signOut().catch(() => {})
     onSaved()
@@ -313,6 +424,7 @@ function NewOperator({ admin, onClose, onSaved }) {
       <Field label="Nome"><Input required value={f.nome} onChange={set('nome')} autoFocus /></Field>
       <Field label="Nome de utilizador" hint={username ? `Entra com: ${username}` : 'Sem espaços nem acentos, ex.: joao'}><Input required value={f.username} onChange={set('username')} autoCapitalize="none" /></Field>
       <Field label="Senha" hint="Pelo menos 6 caracteres. Diz ao operador; podes mudá-la depois."><Input required value={f.password} onChange={set('password')} minLength={6} /></Field>
+      <AreaPicker sides={sides} value={areas} onChange={setAreas} />
     </FormModal>
   )
 }
