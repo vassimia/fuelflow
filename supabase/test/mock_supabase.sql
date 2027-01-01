@@ -9,6 +9,7 @@ create table auth.users (
   email text,
   encrypted_password text,
   raw_user_meta_data jsonb default '{}'::jsonb,
+  email_confirmed_at timestamptz,
   updated_at timestamptz
 );
 create function auth.uid() returns uuid language sql stable as $$

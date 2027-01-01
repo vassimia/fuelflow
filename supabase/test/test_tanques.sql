@@ -21,7 +21,8 @@ select 'estados (T1 activo)' t, nome, estado, nivel_actual from tanks order by i
 
 select 'ciclo T1 inicio' t, contadores_inicio from tank_cycles;
 
--- Operador abre turno no Lado A
+-- Operador abre turno no Lado A (o admin autoriza-o primeiro nessa área)
+update profiles set areas = array[(select id from sides where nome='Lado A')] where id = '00000000-0000-0000-0000-00000000000b';
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select 'abrir' t, open_shift((select id from sides where nome='Lado A'));
 
