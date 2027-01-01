@@ -3,8 +3,8 @@ import { supabase, q } from './supabase.js'
 export const getProducts = () => q(supabase.from('products').select('*').order('ordem').order('nome'))
 export const getSides = () => q(supabase.from('sides').select('*').order('ordem').order('nome'))
 export const getServiceTypes = () => q(supabase.from('service_types').select('*').order('area_tipo').order('ordem').order('nome'))
-export const ICONE_AREA = { combustivel: 'pump', loja: 'shop', lavagem: 'drop', recauchutagem: 'tyre' }
-export const TIPOS_AREA = { combustivel: 'Bombas', loja: 'Loja', lavagem: 'Lavagem', recauchutagem: 'Recauchutagem' }
+export const ICONE_AREA = { combustivel: 'pump', loja: 'shop', oleos: 'oil', lavagem: 'drop', recauchutagem: 'tyre' }
+export const TIPOS_AREA = { combustivel: 'Bombas', loja: 'Loja', oleos: 'Óleos', lavagem: 'Lavagem', recauchutagem: 'Recauchutagem' }
 export const getTanks = () => q(supabase.from('tanks').select('*').order('nome'))
 export const getHoses = () => q(supabase.from('hoses').select('*').order('ordem').order('codigo'))
 export const getClients = () => q(supabase.from('clients').select('*').order('nome'))

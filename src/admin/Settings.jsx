@@ -289,6 +289,7 @@ function AreasServices() {
           </section>
         )
       })}
+      <p className="muted" style={{ fontSize: 13 }}>Na área Óleos, o operador vende os produtos do tipo Lubrificante, com o preço de Produtos e preços.</p>
       <p className="muted" style={{ fontSize: 13 }}>Com preço na tabela, o operador não consegue cobrar outro valor. Com preço 0 ("preço livre"), o operador escreve o valor cobrado.</p>
       {modal && <ServiceTypeForm tipo={modal.tipo} item={modal.s} onClose={() => setModal(null)} onSaved={reload} />}
     </div>

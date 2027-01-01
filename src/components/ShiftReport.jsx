@@ -32,7 +32,7 @@ export function ShiftTotals({ totals, tipo = 'combustivel' }) {
   return (
     <div>
       {bombas && <div className="kv"><span>Vendas nas bombas</span><b className="num">{mt(t.total_bomba)}</b></div>}
-      <div className="kv"><span>{bombas ? 'Outras vendas' : tipo === 'loja' ? 'Vendas da loja' : 'Serviços'}</span><b className="num">{mt(t.total_outras)}</b></div>
+      <div className="kv"><span>{bombas ? 'Outras vendas' : tipo === 'loja' ? 'Vendas da loja' : tipo === 'oleos' ? 'Vendas de óleos' : 'Serviços'}</span><b className="num">{mt(t.total_outras)}</b></div>
       {bombas && <div className="kv"><span>Menos: lançamentos a crédito</span><b className="num">− {mt(t.total_credito)}</b></div>}
       <div className="kv"><span>A entregar</span><b className="num">{mt(t.total_esperado)}</b></div>
       <div className="kv"><span>Entregue (numerário, electrónico, Go Fuel e despesas)</span><b className="num">{mt(t.total_declarado)}</b></div>

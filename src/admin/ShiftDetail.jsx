@@ -130,8 +130,8 @@ export default function ShiftDetail({ id, go }) {
               </tbody></table></div>
             )}
           </section>}
-          {(tipo === 'combustivel' || other.length > 0) && <section className="panel">
-            <div className="panel-head"><h2>Outras vendas</h2></div>
+          {(tipo === 'combustivel' || tipo === 'oleos' || other.length > 0) && <section className="panel">
+            <div className="panel-head"><h2>{tipo === 'oleos' ? 'Vendas de óleos' : 'Outras vendas'}</h2></div>
             <div className="panel-body">
               {other.length === 0 ? <p className="muted">Nenhuma.</p> : (
                 <table className="t"><tbody>

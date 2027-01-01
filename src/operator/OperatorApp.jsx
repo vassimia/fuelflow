@@ -157,6 +157,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
   const tabs = bombas
     ? [['credito', 'Crédito', data.credit.length], ['outras', 'Outras'], ['fecho', 'Fecho']]
     : tipo === 'loja' ? [['loja', 'Vendas'], ['fecho', 'Fecho']]
+    : tipo === 'oleos' ? [['oleos', 'Vendas', data.other.length], ['fecho', 'Fecho']]
     : [['servicos', 'Serviços', data.services.length], ['fecho', 'Fecho']]
   const cur = tab && tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   // Tanques a trabalhar neste lado que estão perto do fim (nível mínimo, ou lastro + 500 L)
@@ -182,6 +183,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
       {cur === 'credito' && <CreditTab {...ctx} />}
       {cur === 'outras' && <OtherTab {...ctx} />}
       {cur === 'loja' && <ShopTab {...ctx} />}
+      {cur === 'oleos' && <OtherTab {...ctx} oleos />}
       {cur === 'servicos' && <ServicesTab {...ctx} />}
       {cur === 'fecho' && <CloseTab {...ctx} onClosed={onClosed} />}
       {bombas && <Btn variant="secondary" icon="tank" onClick={() => setTroca(true)}>Trocar tanque (tanque chegou ao lastro)</Btn>}
@@ -300,9 +302,9 @@ function OpCreditForm({ shift, refs, onClose, onSaved }) {
   )
 }
 
-function OtherTab({ shift, other, prod, refs, reload }) {
+function OtherTab({ shift, other, prod, refs, reload, oleos }) {
   const act = useAction()
-  const items = refs.products.filter(p => p.activo && p.tipo !== 'combustivel')
+  const items = refs.products.filter(p => p.activo && (oleos ? p.tipo === 'lubrificante' : p.tipo !== 'combustivel'))
   const [f, setF] = useState({ product_id: items[0]?.id || '', qtd: '1' })
   const total = other.reduce((a, o) => a + Number(o.total), 0)
   async function add(e) {
@@ -314,11 +316,13 @@ function OtherTab({ shift, other, prod, refs, reload }) {
     }
   }
   const apagar = (o) => confirmar('Apagar esta venda?') && act(() => q(supabase.from('other_sales').delete().eq('id', o.id)), 'Venda apagada').then(ok => ok && reload())
-  if (!items.length) return <Empty title="Sem produtos de loja">O administrador pode registar lubrificantes e outros produtos em Configuração.</Empty>
+  if (!items.length) return oleos
+    ? <Empty title="Sem óleos na tabela">O administrador regista os óleos em Configuração › Produtos e preços, com o tipo Lubrificante.</Empty>
+    : <Empty title="Sem produtos de loja">O administrador pode registar lubrificantes e outros produtos em Configuração.</Empty>
   return (
     <>
       <form className="panel panel-body stack" onSubmit={add}>
-        <p className="muted">Lubrificantes e outros produtos vendidos a pronto neste turno.</p>
+        <p className="muted">{oleos ? 'Óleos e lubrificantes vendidos a pronto neste turno.' : 'Lubrificantes e outros produtos vendidos a pronto neste turno.'}</p>
         <Field label="Produto"><Select value={f.product_id} onChange={e => setF(x => ({ ...x, product_id: e.target.value }))}>{items.map(p => <option key={p.id} value={p.id}>{p.nome} — {mt(p.preco)}</option>)}</Select></Field>
         <Field label="Quantidade"><Input className="big" value={f.qtd} onChange={e => setF(x => ({ ...x, qtd: e.target.value }))} inputMode="decimal" /></Field>
         <button className="btn big">Registar venda</button>
