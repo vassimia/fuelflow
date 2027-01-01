@@ -105,7 +105,7 @@ export default function Login() {
             </div>
             <button type="button" className={`area-btn wide ${lembradaRecepcao ? 'last' : ''}`} onClick={() => escolher('recepcao')}>
               <span className="area-ico"><Icon name="tank" size={20} /></span>
-              <span style={{ flex: 1, minWidth: 0 }}><b>Recepção de combustível</b><small className="muted" style={{ display: 'block' }}>Descarga do camião cisterna. Só para o subgerente.</small></span>
+              <span style={{ flex: 1, minWidth: 0 }}><b>Recepção de combustível</b></span>
               {lembradaRecepcao && <span className="last-used">Última</span>}
             </button>
             <div className="login-switch" style={{ marginTop: 16 }}>
