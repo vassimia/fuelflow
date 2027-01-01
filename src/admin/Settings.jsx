@@ -339,7 +339,7 @@ function Users({ profile }) {
           const me = p.id === profile.id
           return (
             <tr key={p.id}>
-              <td><b>{p.nome}</b>{me && <span className="muted"> (tu)</span>}<div className="muted" style={{ fontSize: 12 }}>{p.email}</div></td>
+              <td><b>{p.nome}</b>{me && <span className="muted"> (tu)</span>}{p.email && !p.email.includes('+') && <div className="muted" style={{ fontSize: 12 }}>{p.email}</div>}</td>
               <td className="num">{p.username}</td>
               <td>{me ? FUNCOES[p.role] : (
                 <Select aria-label={`Função de ${p.nome}`} value={p.role} style={{ minHeight: 34, width: 'auto', padding: '4px 8px' }} onChange={e => {
