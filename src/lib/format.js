@@ -36,7 +36,7 @@ export function duration(a, b) {
 }
 
 export const METODOS_CAIXA = {
-  numerario: 'Numerário', mpesa: 'M-Pesa', emola: 'e-Mola', pos: 'POS / cartão', cheque: 'Cheque', outro: 'Outro',
+  numerario: 'Numerário', mpesa: 'M-Pesa', emola: 'e-Mola', pos: 'POS / cartão', gofuel: 'Go Fuel', cheque: 'Cheque', outro: 'Outro',
 }
 export const METODOS_PAG = {
   transferencia: 'Transferência', numerario: 'Numerário', cheque: 'Cheque', mpesa: 'M-Pesa', emola: 'e-Mola', pos: 'POS / cartão', outro: 'Outro',

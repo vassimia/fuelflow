@@ -34,7 +34,7 @@ export function ShiftTotals({ totals }) {
       <div className="kv"><span>Outras vendas</span><b className="num">{mt(t.total_outras)}</b></div>
       <div className="kv"><span>Menos: lançamentos a crédito</span><b className="num">− {mt(t.total_credito)}</b></div>
       <div className="kv"><span>A entregar</span><b className="num">{mt(t.total_esperado)}</b></div>
-      <div className="kv"><span>Entregue (caixa, electrónico e despesas)</span><b className="num">{mt(t.total_declarado)}</b></div>
+      <div className="kv"><span>Entregue (numerário, electrónico, Go Fuel e despesas)</span><b className="num">{mt(t.total_declarado)}</b></div>
       <div className="kv total">
         <span>{dif === 0 ? 'Sem diferença' : dif > 0 ? 'Sobra' : 'Falta'}</span>
         <span className={`num ${dif < 0 ? 'neg' : dif > 0 ? 'pos' : ''}`}>{mt(Math.abs(dif))}</span>

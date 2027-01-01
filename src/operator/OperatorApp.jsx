@@ -377,7 +377,7 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
 
       <section className="stack" style={{ gap: 10 }}>
         <h2>2. Valores entregues</h2>
-        <p className="muted">Numerário, M-Pesa, e-Mola e POS recebidos, e despesas pagas com dinheiro da caixa.</p>
+        <p className="muted">Numerário, M-Pesa, e-Mola, POS e Go Fuel recebidos, e despesas pagas com dinheiro da caixa.</p>
         <form className="panel panel-body stack" onSubmit={addCash}>
           <div className="grid2">
             <Field label="Forma"><Select value={cf.metodo} onChange={e => setCf(x => ({ ...x, metodo: e.target.value }))}>{Object.entries(METODOS_CAIXA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
