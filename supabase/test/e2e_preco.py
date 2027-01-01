@@ -48,7 +48,7 @@ with sync_playwright() as p:
     op.reload(); op.get_by_role('tab', name='Fecho').click()
     expect(op.get_by_text('Preço mudou às').first).to_be_visible(timeout=10000)
     finais = op.get_by_label('Final')
-    for i, v in enumerate(['50000', '60150', '51000', '61150']):
+    for i, v in enumerate(['50000', '51000', '60150', '61150']):
         finais.nth(i).fill(v); finais.nth(i).blur(); op.wait_for_timeout(200)
     expect(op.locator('.reading', has_text='B5 - S')).to_contain_text('14 814,00')   # 100×98,14 + 50×100
     shot(op, 'M02_fecho')

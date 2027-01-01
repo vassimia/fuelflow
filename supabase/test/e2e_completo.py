@@ -149,7 +149,7 @@ with sync_playwright() as p:
     # fecho
     op.get_by_role('tab', name='Fecho').click()
     finais = op.get_by_label('Final')
-    vals = ['100500', '200300', '110400', '210200', '120300', '220100', '130200', '230100']
+    vals = ['100500', '110400', '120300', '130200', '200300', '210200', '220100', '230100']   # gasóleo primeiro, depois gasolina
     for i, v in enumerate(vals):
         finais.nth(i).fill(v); finais.nth(i).blur(); op.wait_for_timeout(150)
     # vareta (medição cega): o caixa não vê o nível do sistema

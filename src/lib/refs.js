@@ -36,7 +36,10 @@ export async function loadShift(id) {
   const totals = shift.estado === 'aberto' ? await shiftTotals(id) : shift
   // Mangueiras pela ordem da bomba
   const hoses = byId(await getHoses())
-  readings.sort((a, b) => (hoses[a.hose_id]?.ordem ?? 0) - (hoses[b.hose_id]?.ordem ?? 0) ||
+  // Primeiro o gasóleo (diesel) pela ordem das bombas, depois a gasolina
+  const prods = byId(await getProducts())
+  const grupo = (r) => /gas[oó]leo|diesel/i.test(prods[r.product_id]?.nome || '') ? 0 : 1
+  readings.sort((a, b) => grupo(a) - grupo(b) || (hoses[a.hose_id]?.ordem ?? 0) - (hoses[b.hose_id]?.ordem ?? 0) ||
     String(hoses[a.hose_id]?.codigo).localeCompare(String(hoses[b.hose_id]?.codigo)))
   // Último contador registado numa troca de tanque, por mangueira
   const lastSwitch = {}
