@@ -1,19 +1,35 @@
 import { useEffect, useState } from 'react'
 import { supabase, q, traduzErro } from './lib/supabase.js'
-import { Field, Input } from './components/ui.jsx'
+import { Field, Input, Icon } from './components/ui.jsx'
+import { TIPOS_AREA } from './lib/refs.js'
+
+const AREA_KEY = 'ff-area'
+export function getChosenArea() { try { return Number(localStorage.getItem(AREA_KEY)) || null } catch { return null } }
+function saveArea(id) {
+  try {
+    id ? localStorage.setItem(AREA_KEY, String(id)) : localStorage.removeItem(AREA_KEY)
+    localStorage.setItem('ff-mode', id ? 'operador' : 'admin')   // admin que escolhe uma área entra no modo operador
+  } catch {}
+}
 
 export default function Login() {
   const [hasUsers, setHasUsers] = useState(null)
   const [form, setForm] = useState({ nome: '', user: '', password: '', password2: '' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
+  const [areas, setAreas] = useState(null)
+  const [area, setArea] = useState(undefined)   // undefined = ainda a escolher; null = administração
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }))
 
   useEffect(() => {
     supabase.rpc('has_users').then(({ data, error }) => {
       if (error) { setErr(traduzErro(error.message)); setHasUsers(true) } else setHasUsers(!!data)
     })
+    supabase.rpc('public_areas').then(({ data }) => setAreas(data || []))
   }, [])
+  const lembrada = getChosenArea()
+  const escolher = (id) => { setArea(id); saveArea(id); setErr(null) }
+  const areaSel = (areas || []).find(a => a.id === area)
 
   async function entrar(e) {
     e.preventDefault(); setBusy(true); setErr(null)
@@ -73,8 +89,28 @@ export default function Login() {
             {err && <div className="note err">{err}</div>}
             <button className="btn big" disabled={busy}>{busy ? 'A criar…' : 'Criar conta e entrar'}</button>
           </form>
+        ) : area === undefined && (areas || []).length > 0 ? (
+          <div className="stack" style={{ width: '100%', maxWidth: 420 }}>
+            <div><h2>Onde vais trabalhar?</h2><p className="muted" style={{ marginTop: 4 }}>Escolhe a área e depois entra com o teu utilizador.</p></div>
+            <div className="area-grid">
+              {areas.map(a => (
+                <button type="button" key={a.id} className={`area-btn ${lembrada === a.id ? 'last' : ''}`} onClick={() => escolher(a.id)}>
+                  <b>{a.nome}</b>
+                  <span className={a.ocupado ? 'neg' : 'pos'}>{a.ocupado ? 'Ocupado' : 'Livre'}</span>
+                  <small>{TIPOS_AREA[a.tipo]}{lembrada === a.id ? ' · última usada' : ''}</small>
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn ghost" onClick={() => { setArea(null); saveArea(null) }}><Icon name="settings" />Administração</button>
+          </div>
         ) : (
           <form className="stack" onSubmit={entrar}>
+            {area !== undefined && (areas || []).length > 0 && (
+              <div className="row between area-chosen">
+                <span>{areaSel ? <>Área: <b>{areaSel.nome}</b></> : <b>Administração</b>}</span>
+                <button type="button" className="btn ghost small" onClick={() => setArea(undefined)}>Mudar</button>
+              </div>
+            )}
             <h2>Entrar</h2>
             <Field label="Email ou nome de utilizador"><Input required value={form.user} onChange={set('user')} autoComplete="username" autoCapitalize="none" /></Field>
             <Field label="Senha"><Input required type="password" value={form.password} onChange={set('password')} autoComplete="current-password" /></Field>

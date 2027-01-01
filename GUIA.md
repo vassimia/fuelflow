@@ -12,7 +12,7 @@ App de gestão da Estação de Serviço Quelimane: turnos e leituras das bombas,
 O FuelFlow v2 usa o **mesmo projecto Supabase** do app antigo (`xsvdgggdgiibqcfaozzs`), mas guarda tudo num schema separado chamado `fuelflow`. As tabelas e os dados do app antigo (schema `public`) não são tocados.
 
 1. No Supabase, abre **SQL Editor → New query**, cola o conteúdo de `supabase/schema.sql` e clica **Run**. Deve terminar com "Success".
-   Depois corre, também no SQL Editor e por esta ordem, os ficheiros da pasta `supabase/migrations/` (`002_lados.sql`, `004_tanques_activos.sql`, `005_fotos_requisicao.sql`, `006_preparar_lado_resumos.sql`, `007_go_fuel.sql`, `008_areas_servicos.sql`, e `003_bombas_quelimane.sql` se quiseres as 6 bombas da Estação de Quelimane já criadas).
+   Depois corre, também no SQL Editor e por esta ordem, os ficheiros da pasta `supabase/migrations/` (`002_lados.sql`, `004_tanques_activos.sql`, `005_fotos_requisicao.sql`, `006_preparar_lado_resumos.sql`, `007_go_fuel.sql`, `008_areas_servicos.sql`, `009_areas_no_login.sql`, e `003_bombas_quelimane.sql` se quiseres as 6 bombas da Estação de Quelimane já criadas).
 2. Vai a **Project Settings → Data API → Exposed schemas**, acrescenta `fuelflow` e clica **Save**.
 3. **Conta de admin.** O teu email já tem conta no Supabase por causa do app antigo. Abre `supabase/admin.sql`, troca `MUDA_ESTA_SENHA` pela senha que queres, cola no SQL Editor e clica **Run**. Entras no app com `vassim` (ou o email) e essa senha.
 4. Em **Authentication → Sign In / Providers**, **"Allow new users to sign up"** tem de estar ligado (é assim que o admin cria operadores). A confirmação por email pode ficar ligada: o app confirma sozinho as contas dos operadores.
@@ -43,6 +43,8 @@ Para testar no teu computador: copia `.env.example` para `.env`, preenche, e cor
 6. Em **Clientes → Novo cliente**: as empresas que abastecem a crédito, com o limite de crédito.
 
 ## Como funciona
+
+**Login por área**: o operador escolhe primeiro a área (o telemóvel lembra a última) e depois entra; o admin usa o link Administração.
 
 **Áreas**: Lado A, Lado B e Posto AMAD (bombas), Loja, Lavagem e Recauchutagem. Cada área tem o seu turno e fecho de caixa, e cada operador só entra nas áreas autorizadas em Configuração → Utilizadores. Na Loja regista-se o total vendido; na Lavagem e Recauchutagem cada serviço (matrícula, tipo, quem fez, valor), com os preços em Configuração → Áreas e serviços.
 

@@ -19,6 +19,7 @@ export default function App() {
 
   useEffect(() => {
     if (!session) { setProfile(null); return }
+    try { setMode(localStorage.getItem('ff-mode') || 'admin') } catch {}
     let alive = true
     const load = async (tries = 0) => {
       try {

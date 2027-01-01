@@ -250,3 +250,19 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .prod-btn.svc { font-size: 15px; min-height: 60px; padding: 6px; text-align: center; }
 .prod-btn.svc span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .prod-btn.svc small { font-weight: 600; color: var(--muted); font-size: 12px; }
+
+/* ---------- Escolha da área no login ---------- */
+.area-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.area-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 16px 14px; min-height: 92px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; text-align: left; }
+.area-btn:hover { border-color: var(--blue); background: var(--blue-soft); }
+.area-btn.last { border-color: var(--blue); }
+.area-btn b { font-family: var(--font-cond); font-size: 20px; }
+.area-btn span { font-weight: 600; font-size: 14px; }
+.area-btn small { color: var(--muted); font-size: 12px; }
+.area-chosen { padding: 10px 12px; background: var(--blue-soft); border-radius: var(--radius-sm); }
+@media (max-width: 760px) {
+  .login-art { padding: 14px 20px; }
+  .login-art > div:nth-child(2), .login-art > small { display: none; }
+  .login-form { align-items: flex-start; padding-top: 20px; }
+  .area-btn b { font-size: 18px; word-break: break-word; }
+}

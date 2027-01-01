@@ -3,6 +3,7 @@ import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
 import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, byId } from '../lib/refs.js'
 import SwitchTankForm from '../components/SwitchTank.jsx'
+import { getChosenArea } from '../Login.jsx'
 import { PhotoInput, PhotoButton, AddPhotoButton, uploadRequisicao } from '../components/Photo.jsx'
 import { mt, lt, n2, hm, dt, dtt, duration, today, parseNum, METODOS_CAIXA } from '../lib/format.js'
 import { Btn, Field, Input, Select, Icon, Meter, Loading, ErrorNote, Empty, EstadoTag, Modal, useAction, useToast, confirmar } from '../components/ui.jsx'
@@ -45,6 +46,11 @@ function StartShift({ refs, history, onOpened }) {
   const [side, setSide] = useState(null)
   const [busy, setBusy] = useState(false)
   const sides = status.data || []
+  const pedida = getChosenArea()
+  const semAcesso = status.data && pedida && !sides.some(x => x.side_id === pedida)
+  useEffect(() => {
+    if (side == null && pedida && sides.some(x => x.side_id === pedida && !x.turno_id)) setSide(pedida)
+  }, [status.data]) // eslint-disable-line
   const chosen = sides.find(s => s.side_id === side)
   const hoses = refs.hoses.filter(h => h.activo && h.side_id === side)
   const bombasArea = chosen?.tipo === 'combustivel'
@@ -63,6 +69,7 @@ function StartShift({ refs, history, onOpened }) {
       <div className="op-body">
         <div><h1>Abrir turno</h1><p className="muted" style={{ marginTop: 4 }}>Escolhe a área onde vais trabalhar.</p></div>
         <ErrorNote error={status.error} onRetry={status.reload} />
+        {semAcesso && <div className="note warn">Não tens autorização para trabalhar na área escolhida no login. Escolhe uma das tuas áreas.</div>}
         {status.loading && !status.data ? <Loading /> : sides.length === 0 ? <Empty title="Não tens áreas autorizadas">Pede ao administrador para te dar acesso a uma área.</Empty> : (
           <div className="stack" style={{ gap: 10 }} role="radiogroup" aria-label="Área">
             {sides.map(s => {
