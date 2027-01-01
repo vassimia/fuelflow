@@ -18,9 +18,10 @@ export function ClientForm({ client, onClose, onSaved }) {
   const [f, set] = useForm({
     nome: client?.nome || '', nuit: client?.nuit || '', contacto: client?.contacto || '', email: client?.email || '',
     endereco: client?.endereco || '', limite_credito: client?.limite_credito ?? '', notas: client?.notas || '', activo: client?.activo ?? true,
+    modalidade: client?.modalidade || 'pos',
   })
   async function save() {
-    const row = { ...f, nome: f.nome.trim(), limite_credito: parseNum(f.limite_credito) || 0 }
+    const row = { ...f, nome: f.nome.trim(), limite_credito: f.modalidade === 'pre' ? 0 : (parseNum(f.limite_credito) || 0) }
     if (client) await q(supabase.from('clients').update(row).eq('id', client.id))
     else await q(supabase.from('clients').insert(row))
     onSaved?.()
@@ -35,9 +36,18 @@ export function ClientForm({ client, onClose, onSaved }) {
       </div>
       <Field label="Email"><Input type="email" value={f.email} onChange={set('email')} /></Field>
       <Field label="Morada"><Input value={f.endereco} onChange={set('endereco')} /></Field>
-      <Field label="Limite de crédito (MT)" hint="Deixa vazio ou 0 para não ter limite. O operador é avisado quando o cliente passa o limite.">
-        <Input value={f.limite_credito} onChange={set('limite_credito')} inputMode="decimal" />
-      </Field>
+      <div className="field">
+        <span>Tipo de cliente</span>
+        <div className="prod-pick" role="radiogroup" aria-label="Tipo de cliente">
+          <label className={`prod-btn svc ${f.modalidade === 'pos' ? 'on' : ''}`}><input type="radio" className="sr-only" name="modalidade" checked={f.modalidade === 'pos'} onChange={() => set('modalidade')('pos')} /><span>Pós-pago<small>Abastece e paga depois</small></span></label>
+          <label className={`prod-btn svc ${f.modalidade === 'pre' ? 'on' : ''}`}><input type="radio" className="sr-only" name="modalidade" checked={f.modalidade === 'pre'} onChange={() => set('modalidade')('pre')} /><span>Pré-pago<small>Paga primeiro, abastece até ao saldo</small></span></label>
+        </div>
+      </div>
+      {f.modalidade === 'pos' ? (
+        <Field label="Limite de crédito (MT)" hint="Deixa vazio ou 0 para não ter limite. O operador é avisado quando o cliente passa o limite.">
+          <Input value={f.limite_credito} onChange={set('limite_credito')} inputMode="decimal" />
+        </Field>
+      ) : <div className="note">O cliente carrega um valor (em Registar carregamento) e só pode abastecer até ao saldo disponível. O sistema recusa abastecimentos acima do saldo.</div>}
       <Field label="Notas"><Textarea value={f.notas} onChange={set('notas')} /></Field>
       {client && <label className="check"><input type="checkbox" checked={f.activo} onChange={set('activo')} />Cliente activo (aparece para os operadores)</label>}
     </FormModal>
@@ -112,6 +122,7 @@ export function CreditSaleForm({ sale, clients, products, clientId, onClose, onS
 // ---------------------------------------------------------------- Pagamento
 export function PaymentForm({ clients, clientId, saldo, onClose, onSaved }) {
   const [f, set] = useForm({ client_id: clientId || '', data: today(), valor: '', metodo: 'transferencia', referencia: '', notas: '' })
+  const pre = clients.find(c => c.id === Number(f.client_id))?.modalidade === 'pre'
   async function save() {
     const valor = parseNum(f.valor)
     if (!valor || valor <= 0) throw new Error('Indica o valor pago.')
@@ -120,17 +131,19 @@ export function PaymentForm({ clients, clientId, saldo, onClose, onSaved }) {
       referencia: f.referencia.trim() || null, notas: f.notas.trim() || null,
     }))
     onSaved?.()
-    return 'Pagamento registado'
+    return pre ? 'Carregamento registado' : 'Pagamento registado'
   }
   return (
-    <FormModal title="Registar pagamento" onClose={onClose} onSubmit={save} submitLabel="Registar pagamento">
+    <FormModal title={pre ? 'Registar carregamento (pré-pago)' : 'Registar pagamento'} onClose={onClose} onSubmit={save} submitLabel={pre ? 'Registar carregamento' : 'Registar pagamento'}>
       <Field label="Cliente">
         <Select required value={f.client_id} onChange={set('client_id')} disabled={!!clientId}>
           <option value="">Escolher cliente…</option>
-          {clients.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          {clients.map(c => <option key={c.id} value={c.id}>{c.nome}{c.modalidade === 'pre' ? ' (pré-pago)' : ''}</option>)}
         </Select>
       </Field>
-      {saldo != null && <div className="note">Saldo em dívida: <b className="num">{mt(saldo)}</b></div>}
+      {saldo != null && (pre
+        ? <div className="note">Saldo disponível: <b className="num">{mt(Math.max(0, -saldo))}</b></div>
+        : <div className="note">Saldo em dívida: <b className="num">{mt(saldo)}</b></div>)}
       <div className="grid2">
         <Field label="Data"><Input type="date" required value={f.data} onChange={set('data')} /></Field>
         <Field label="Valor (MT)"><Input required value={f.valor} onChange={set('valor')} inputMode="decimal" autoFocus /></Field>

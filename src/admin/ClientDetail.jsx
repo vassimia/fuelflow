@@ -44,7 +44,9 @@ export default function ClientDetail({ id, go }) {
   const withSaldo = linhas.map(l => { running += (l.debito || 0) - (l.credito || 0); return { ...l, saldo: running } })
 
   const saldo = Number(bal.saldo)
-  const over = Number(client.limite_credito) > 0 && saldo > Number(client.limite_credito)
+  const pre = client.modalidade === 'pre'
+  const disponivel = Math.max(0, -saldo)
+  const over = !pre && Number(client.limite_credito) > 0 && saldo > Number(client.limite_credito)
   const close = () => setModal(null)
 
   const imprimirExtrato = () => printDoc(<StatementDoc settings={settings} client={client} de={per.de} ate={per.ate} saldoInicial={saldoInicial} linhas={linhas} products={prod} />)
@@ -69,12 +71,12 @@ export default function ClientDetail({ id, go }) {
         <Btn variant="ghost" icon="back" className="back-link" onClick={() => go('clientes')}>Clientes</Btn>
         <div className="page-head" style={{ marginBottom: 0 }}>
           <div>
-            <div className="row"><h1>{client.nome}</h1>{!client.activo && <Tag>Inactivo</Tag>}</div>
+            <div className="row"><h1>{client.nome}</h1>{pre ? <Tag kind="fechado">Pré-pago</Tag> : <Tag>Pós-pago</Tag>}{!client.activo && <Tag>Inactivo</Tag>}</div>
             <p>{[client.nuit && 'NUIT ' + client.nuit, client.contacto, client.endereco].filter(Boolean).join(' · ') || 'Sem dados de contacto'}</p>
           </div>
           <div className="actions">
             <Btn icon="plus" onClick={() => setModal('venda')}>Novo lançamento</Btn>
-            <Btn icon="payment" onClick={() => setModal('pagamento')}>Registar pagamento</Btn>
+            <Btn icon="payment" onClick={() => setModal('pagamento')}>{pre ? 'Registar carregamento' : 'Registar pagamento'}</Btn>
             <Btn variant="secondary" icon="invoice" onClick={() => setModal('fatura')}>Emitir resumo</Btn>
             <Btn variant="secondary" icon="edit" onClick={() => setModal('editar')}>Editar</Btn>
           </div>
@@ -82,10 +84,17 @@ export default function ClientDetail({ id, go }) {
       </div>
 
       <div className="figures">
-        <div><div className={`v ${over ? 'neg' : ''}`}>{mt(saldo)}</div><div className="l">Saldo em dívida{over ? ' — acima do limite' : ''}</div></div>
-        <div><div className="v">{Number(client.limite_credito) ? mt(client.limite_credito) : '—'}</div><div className="l">Limite de crédito</div></div>
-        <div><div className="v">{dt(bal.ultimo_lancamento)}</div><div className="l">Último abastecimento</div></div>
-        <div><div className="v">{dt(bal.ultimo_pagamento)}</div><div className="l">Último pagamento</div></div>
+        {pre ? <>
+          <div><div className={`v ${disponivel > 0 ? 'pos' : 'neg'}`}>{mt(disponivel)}</div><div className="l">Saldo disponível para abastecer</div></div>
+          <div><div className="v">{mt(bal.total_pago)}</div><div className="l">Total carregado</div></div>
+          <div><div className="v">{dt(bal.ultimo_lancamento)}</div><div className="l">Último abastecimento</div></div>
+          <div><div className="v">{dt(bal.ultimo_pagamento)}</div><div className="l">Último carregamento</div></div>
+        </> : <>
+          <div><div className={`v ${over ? 'neg' : ''}`}>{mt(saldo)}</div><div className="l">Saldo em dívida{over ? ' — acima do limite' : ''}</div></div>
+          <div><div className="v">{Number(client.limite_credito) ? mt(client.limite_credito) : '—'}</div><div className="l">Limite de crédito</div></div>
+          <div><div className="v">{dt(bal.ultimo_lancamento)}</div><div className="l">Último abastecimento</div></div>
+          <div><div className="v">{dt(bal.ultimo_pagamento)}</div><div className="l">Último pagamento</div></div>
+        </>}
       </div>
 
       <div>

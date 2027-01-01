@@ -373,3 +373,6 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tank-pick.on { border-color: var(--blue); background: var(--blue-soft); }
 .op-head .icon-btn.on { background: var(--yellow); border-color: var(--yellow); color: var(--night); }
 @media (max-width: 420px) { .op-head .icon-btn span { display: none; } }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+.prod-btn:has(input:focus-visible) { outline: 3px solid var(--yellow); outline-offset: 2px; }

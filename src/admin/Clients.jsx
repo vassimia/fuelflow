@@ -14,16 +14,17 @@ export default function Clients({ go }) {
   const all = data || []
   const lista = all.filter(c => (inactivos || c.activo) &&
     (!busca || `${c.nome} ${c.nuit || ''} ${c.contacto || ''}`.toLowerCase().includes(busca.toLowerCase())))
-  const divida = lista.reduce((a, c) => a + Math.max(0, Number(c.saldo)), 0)
+  const divida = lista.filter(c => c.modalidade !== 'pre').reduce((a, c) => a + Math.max(0, Number(c.saldo)), 0)
+  const carregado = lista.filter(c => c.modalidade === 'pre').reduce((a, c) => a + Math.max(0, -Number(c.saldo)), 0)
 
   const exportar = () => downloadCSV('clientes_saldos.csv', [
-    ['Cliente', 'NUIT', 'Contacto', 'Limite', 'Total crédito', 'Total pago', 'Saldo', 'Último lançamento', 'Último pagamento'],
-    ...lista.map(c => [c.nome, c.nuit, c.contacto, c.limite_credito, c.total_credito, c.total_pago, c.saldo, c.ultimo_lancamento, c.ultimo_pagamento]),
+    ['Cliente', 'Tipo', 'NUIT', 'Contacto', 'Limite', 'Total abastecido', 'Total pago', 'Saldo (positivo = dívida, negativo = disponível)', 'Último lançamento', 'Último pagamento'],
+    ...lista.map(c => [c.nome, c.modalidade === 'pre' ? 'Pré-pago' : 'Pós-pago', c.nuit, c.contacto, c.limite_credito, c.total_credito, c.total_pago, c.saldo, c.ultimo_lancamento, c.ultimo_pagamento]),
   ])
 
   return (
     <div className="stack">
-      <PageHead title="Clientes a crédito" sub={data ? `${lista.length} clientes · ${mt(divida)} em dívida` : ''}>
+      <PageHead title="Clientes a crédito" sub={data ? `${lista.length} clientes · ${mt(divida)} em dívida${carregado ? ` · ${mt(carregado)} pré-pago por abastecer` : ''}` : ''}>
         <Btn variant="secondary" icon="download" onClick={exportar} disabled={!lista.length}>Exportar CSV</Btn>
         <Btn icon="plus" onClick={() => setNovo(true)}>Novo cliente</Btn>
       </PageHead>
@@ -42,18 +43,22 @@ export default function Clients({ go }) {
         ) : (
           <div className="table-wrap">
             <table className="t">
-              <thead><tr><th>Cliente</th><th>NUIT</th><th>Contacto</th><th>Último lançamento</th><th className="right">Limite</th><th className="right">Saldo em dívida</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Tipo</th><th>NUIT</th><th>Contacto</th><th>Último lançamento</th><th className="right">Limite</th><th className="right">Saldo</th></tr></thead>
               <tbody>
                 {lista.map(c => {
-                  const over = Number(c.limite_credito) > 0 && Number(c.saldo) > Number(c.limite_credito)
+                  const pre = c.modalidade === 'pre'
+                  const over = !pre && Number(c.limite_credito) > 0 && Number(c.saldo) > Number(c.limite_credito)
                   return (
                     <tr key={c.id} className="click" onClick={() => go('clientes/' + c.id)}>
                       <td><b>{c.nome}</b> {!c.activo && <Tag>Inactivo</Tag>}</td>
+                      <td>{pre ? <Tag kind="fechado">Pré-pago</Tag> : <Tag>Pós-pago</Tag>}</td>
                       <td className="num">{c.nuit || '—'}</td>
                       <td>{c.contacto || '—'}</td>
                       <td className="num">{dt(c.ultimo_lancamento)}</td>
-                      <td className="right num">{Number(c.limite_credito) ? mt(c.limite_credito) : <span className="muted">sem limite</span>}</td>
-                      <td className={`right num ${over ? 'neg' : ''}`}><b>{mt(c.saldo)}</b>{over && <div style={{ fontSize: 12 }}>acima do limite</div>}</td>
+                      <td className="right num">{pre ? <span className="muted">—</span> : Number(c.limite_credito) ? mt(c.limite_credito) : <span className="muted">sem limite</span>}</td>
+                      {pre
+                        ? <td className={`right num ${-Number(c.saldo) > 0 ? 'pos' : 'neg'}`}><b>{mt(Math.max(0, -Number(c.saldo)))}</b><div style={{ fontSize: 12 }}>{-Number(c.saldo) > 0 ? 'disponível' : 'sem saldo'}</div></td>
+                        : <td className={`right num ${over ? 'neg' : ''}`}><b>{mt(c.saldo)}</b><div style={{ fontSize: 12 }} className={over ? '' : 'muted'}>{over ? 'acima do limite' : 'em dívida'}</div></td>}
                     </tr>
                   )
                 })}

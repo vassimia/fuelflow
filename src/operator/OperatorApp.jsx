@@ -246,12 +246,16 @@ function OpCreditForm({ shift, refs, onClose, onSaved }) {
     q(supabase.rpc('client_credit_status', { p_client_id: Number(f.client_id) })).then(r => setStatus(r?.[0] || null)).catch(() => {})
   }, [f.client_id])
   const limite = Number(status?.limite_credito || 0)
-  const passa = limite > 0 && Number(status?.saldo || 0) + total > limite
+  const pre = status?.modalidade === 'pre'
+  const disponivel = pre ? Math.max(0, -Number(status?.saldo || 0)) : 0
+  const semSaldo = pre && total > disponivel + 0.005
+  const passa = !pre && limite > 0 && Number(status?.saldo || 0) + total > limite
 
   async function save(e) {
     e.preventDefault(); setErr(null)
     if (!f.client_id) return setErr('Escolhe o cliente.')
     if (!litros || litros <= 0) return setErr('Indica a quantidade.')
+    if (semSaldo) return setErr(`Saldo pré-pago insuficiente. Disponível: ${mt(disponivel)}.`)
     if (passa && !confirmar('Este cliente vai passar o limite de crédito. Registar mesmo assim?')) return
     if (!foto && !confirmar('Registar sem foto da requisição? Podes juntar a foto depois, na lista do turno.')) return
     setBusy(true)
@@ -274,9 +278,16 @@ function OpCreditForm({ shift, refs, onClose, onSaved }) {
           {clients.length > 8 && <Input placeholder="Procurar cliente" value={busca} onChange={e => setBusca(e.target.value)} style={{ marginBottom: 6 }} />}
           <Select required value={f.client_id} onChange={set('client_id')} size={clients.length > 8 ? 5 : undefined}>
             {clients.length <= 8 && <option value="">Escolher cliente…</option>}
-            {lista.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {lista.map(c => <option key={c.id} value={c.id}>{c.nome}{c.modalidade === 'pre' ? ' (pré-pago)' : ''}</option>)}
           </Select>
         </Field>
+        {pre && (
+          <div className={`note ${semSaldo ? 'err' : 'ok'}`}>
+            Cliente pré-pago. Saldo disponível: <b className="num">{mt(disponivel)}</b>
+            {total > 0 && !semSaldo && <> · fica com <b className="num">{mt(disponivel - total)}</b></>}
+            {semSaldo && <><br />Este abastecimento passa o saldo. Abastece no máximo <b className="num">{mt(disponivel)}</b>{preco ? <> ({n2(Math.floor(disponivel / preco * 100) / 100)} {p?.unidade})</> : null}.</>}
+          </div>
+        )}
         {passa && <div className="note err">Atenção: com este abastecimento o cliente passa o limite de crédito ({mt(limite)}).</div>}
         <Field label="Produto">
           <Select required value={f.product_id} onChange={set('product_id')}>{fuels.map(x => <option key={x.id} value={x.id}>{x.nome} — {mt(x.preco)}/{x.unidade}</option>)}</Select>
@@ -296,7 +307,7 @@ function OpCreditForm({ shift, refs, onClose, onSaved }) {
         <PhotoInput file={foto} onChange={setFoto} />
         <div className="kv total"><span>{n2(litros)} {p?.unidade} × {n2(preco)}</span><span className="num">{mt(total)}</span></div>
         {err && <div className="note err">{err}</div>}
-        <Btn big disabled={busy} onClick={save}>{busy ? (foto ? 'A enviar a foto…' : 'A guardar…') : 'Registar lançamento'}</Btn>
+        <Btn big disabled={busy || semSaldo} onClick={save}>{busy ? (foto ? 'A enviar a foto…' : 'A guardar…') : semSaldo ? 'Saldo insuficiente' : 'Registar lançamento'}</Btn>
       </form>
     </Modal>
   )

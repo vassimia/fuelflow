@@ -10,7 +10,7 @@ export default function Dashboard({ go }) {
     const since = addDays(today(), -6)
     const [products, tanks, profiles, balances, openShifts, recent, monthShifts, sides] = await Promise.all([
       getProducts(), getTanks(), getProfiles(),
-      q(supabase.from('client_balances').select('*').gt('saldo', 0).order('saldo', { ascending: false })),
+      q(supabase.from('client_balances').select('*').gt('saldo', 0).neq('modalidade', 'pre').order('saldo', { ascending: false })),
       q(supabase.from('shifts').select('*').eq('estado', 'aberto').order('aberto_em')),
       q(supabase.from('shifts').select('id, fechado_em, total_bomba, total_outras, total_credito').neq('estado', 'aberto').gte('fechado_em', dayStart(since))),
       q(supabase.from('shifts').select('diferenca').neq('estado', 'aberto').gte('fechado_em', dayStart(monthStart()))),
