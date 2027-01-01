@@ -1,16 +1,17 @@
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { loadShift, getHoses, getProducts, getClients, getProfiles, getSides, getTanks, byId } from '../lib/refs.js'
+import { loadShift, getHoses, getProducts, getClients, getProfiles, getSides, getTanks, byId, getSettings } from '../lib/refs.js'
 import { mt, lt, n2, dtt, hm, duration, parseNum, METODOS_CAIXA } from '../lib/format.js'
-import { Loading, ErrorNote, Btn, EstadoTag, useAction, confirmar, printDoc } from '../components/ui.jsx'
+import { Loading, ErrorNote, Btn, EstadoTag, useAction, confirmar, printDoc, VaretaDif } from '../components/ui.jsx'
 import { ShiftReadings, ShiftTotals, CashList } from '../components/ShiftReport.jsx'
 import { PhotoButton, AddPhotoButton } from '../components/Photo.jsx'
 
 export default function ShiftDetail({ id, go }) {
   const act = useAction()
   const { data, loading, error, reload } = useData(async () => {
-    const [s, hoses, products, clients, profiles, sides, tanks] = await Promise.all([loadShift(id), getHoses(), getProducts(), getClients(), getProfiles(), getSides(), getTanks()])
-    return { ...s, hoses: byId(hoses), products: byId(products), clients: byId(clients), profiles: byId(profiles), sides: byId(sides), tanks: byId(tanks) }
+    const [s, hoses, products, clients, profiles, sides, tanks, dips, settings] = await Promise.all([loadShift(id), getHoses(), getProducts(), getClients(), getProfiles(), getSides(), getTanks(),
+      q(supabase.from('tank_dips').select('*').eq('shift_id', id).order('id')), getSettings()])
+    return { ...s, hoses: byId(hoses), products: byId(products), clients: byId(clients), profiles: byId(profiles), sides: byId(sides), tanks: byId(tanks), dips, tol: Number(settings?.tolerancia_vareta ?? 50) }
   }, [id])
 
   if (loading && !data) return <Loading />
@@ -97,6 +98,22 @@ export default function ShiftDetail({ id, go }) {
           )}
         </section>}
 
+        {data.dips.length > 0 && (
+          <section className="panel">
+            <div className="panel-head"><h2>Vareta no fecho</h2><span className="muted">tolerância {data.tol} L</span></div>
+            <table className="t">
+              <thead><tr><th>Tanque</th><th className="right">Vareta</th><th className="right">Sistema</th><th className="right">Diferença</th></tr></thead>
+              <tbody>{data.dips.map(d => (
+                <tr key={d.id}>
+                  <td><b>{data.tanks[d.tank_id]?.nome}</b></td>
+                  <td className="right num">{lt(d.nivel_medido)}</td>
+                  <td className="right num">{lt(d.nivel_sistema)}</td>
+                  <td className="right"><VaretaDif dif={d.diferenca} tol={data.tol} /></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </section>
+        )}
         {data.switches.length > 0 && (
           <section className="panel">
             <div className="panel-head"><h2>Trocas de tanque neste turno</h2></div>

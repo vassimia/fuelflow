@@ -52,6 +52,7 @@ with sync_playwright() as p:
         finais.nth(i).fill(v); finais.nth(i).blur(); op.wait_for_timeout(200)
     expect(op.locator('.reading', has_text='B5 - S')).to_contain_text('14 814,00')   # 100×98,14 + 50×100
     shot(op, 'M02_fecho')
+    op.get_by_label('Vareta TANQUE 5 - GASOLINA (L)').fill('11700'); op.get_by_label('Vareta TANQUE 6 - DIESEL (L)').fill('14000')
     op.get_by_label('Valor (MT)').fill('29628'); op.get_by_role('button', name='Adicionar valor').click(); toast(op, 'Valor registado')
     op.locator('.op-foot').get_by_role('button', name='Fechar turno').click()
     op.get_by_role('button', name='Confirmar e fechar').click()
@@ -62,5 +63,10 @@ with sync_playwright() as p:
     expect(ad.get_by_text('→ 100,00').first).to_be_visible(timeout=10000)
     expect(ad.locator('.detail-aside')).to_contain_text('29 628,00')
     shot(ad, 'M03_detalhe')
+    ad.goto(BASE + '/#/stock'); ad.wait_for_timeout(1000)
+    ad.get_by_role('button', name='Medições').click()
+    expect(ad.get_by_role('heading', name='Tendência por tanque')).to_be_visible()
+    expect(ad.locator('.trend-card')).to_have_count(4)
+    shot(ad, 'M04_tendencia')
     b.close()
 print('ERRORS', errors)

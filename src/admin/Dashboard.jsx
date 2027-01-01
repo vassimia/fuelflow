@@ -1,6 +1,6 @@
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { getProducts, getTanks, getProfiles, getSides, byId, ICONE_AREA, TIPOS_AREA } from '../lib/refs.js'
+import { getProducts, getTanks, getProfiles, getSides, byId, ICONE_AREA, TIPOS_AREA, getSettings } from '../lib/refs.js'
 import { mt, lt, n0, dt, hm, duration, addDays, today, monthStart, toISODate , dayStart, dayEnd } from '../lib/format.js'
 import { diasDesdeCopia } from '../lib/backup.js'
 import { PageHead, Loading, ErrorNote, Empty, Btn, Icon } from '../components/ui.jsx'
@@ -10,17 +10,19 @@ export default function Dashboard({ go }) {
   const copiaDias = diasDesdeCopia()
   const { data, loading, error, reload } = useData(async () => {
     const since = addDays(today(), -6)
-    const [products, tanks, profiles, balances, openShifts, recent, monthShifts, sides] = await Promise.all([
+    const [products, tanks, profiles, balances, openShifts, recent, monthShifts, sides, dips, settings] = await Promise.all([
       getProducts(), getTanks(), getProfiles(),
       q(supabase.from('client_balances').select('*').gt('saldo', 0).neq('modalidade', 'pre').order('saldo', { ascending: false })),
       q(supabase.from('shifts').select('*').eq('estado', 'aberto').order('aberto_em')),
       q(supabase.from('shifts').select('id, fechado_em, total_bomba, total_outras, total_credito').neq('estado', 'aberto').gte('fechado_em', dayStart(since))),
       q(supabase.from('shifts').select('diferenca').neq('estado', 'aberto').gte('fechado_em', dayStart(monthStart()))),
       getSides(),
+      q(supabase.from('tank_dips').select('*').gte('medido_em', dayStart(addDays(today(), -2))).order('medido_em', { ascending: false })),
+      getSettings(),
     ])
     const ids = recent.map(s => s.id)
     const readings = ids.length ? await q(supabase.from('shift_readings').select('shift_id, product_id, litros, valor').in('shift_id', ids)) : []
-    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides }
+    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides, dips, tol: Number(settings?.tolerancia_vareta ?? 50) }
   })
 
   if (loading && !data) return <Loading />
@@ -64,6 +66,13 @@ export default function Dashboard({ go }) {
       {(copiaDias == null || copiaDias >= 7) && (
         <div className="note warn tank-warn"><Icon name="download" /><div style={{ flex: 1 }}><b>{copiaDias == null ? 'Ainda não fizeste uma cópia de segurança.' : `A última cópia de segurança foi há ${copiaDias} dias.`}</b> Descarrega uma cópia dos dados pelo menos uma vez por semana.</div><Btn small onClick={() => go('config/copia')}>Fazer cópia</Btn></div>
       )}
+      {(() => {
+        const vistos = new Set(), fora = []
+        for (const d of data.dips) { if (vistos.has(d.tank_id) || d.ajustar) continue; vistos.add(d.tank_id); if (Math.abs(Number(d.diferenca)) > data.tol) fora.push(d) }
+        return fora.length > 0 && (
+          <div className="note err tank-warn"><Icon name="alert" /><div style={{ flex: 1 }}><b>Vareta fora da tolerância ({data.tol} L):</b> {fora.map(d => `${data.tanks.find(t => t.id === d.tank_id)?.nome} ${Number(d.diferenca) > 0 ? '+' : ''}${lt(d.diferenca)}`).join(' · ')}</div><Btn small onClick={() => go('stock')}>Ver medições</Btn></div>
+        )
+      })()}
       {lowTanks.length > 0 && (
         <div className="note warn tank-warn"><Icon name="alert" /><div><b>Abaixo do nível mínimo:</b> {lowTanks.map(t => `${t.nome} (${lt(t.nivel_actual)})`).join(', ')}</div></div>
       )}

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { getProducts, getTanks, getSides, getHoses, getProfiles, byId } from '../lib/refs.js'
+import { getProducts, getTanks, getSides, getHoses, getProfiles, getSettings, byId } from '../lib/refs.js'
 import SwitchTankForm from '../components/SwitchTank.jsx'
 import { mt, lt, n2, dt, dtt, today, parseNum, addDays } from '../lib/format.js'
-import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input, Select, Textarea, FormModal, Tag, useAction, confirmar } from '../components/ui.jsx'
+import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input, Select, Textarea, FormModal, Tag, useAction, confirmar, VaretaDif } from '../components/ui.jsx'
 import TankBar from '../components/TankBar.jsx'
 
 export default function Stock() {
@@ -13,20 +13,20 @@ export default function Stock() {
   const [tab, setTab] = useState('ciclos')
   const { data, loading, error, reload } = useData(async () => {
     const since = addDays(today(), -90)
-    const [products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles] = await Promise.all([
+    const [products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles, settings] = await Promise.all([
       getProducts(), getTanks(),
       q(supabase.from('tank_deliveries').select('*').gte('data', since).order('data', { ascending: false }).order('id', { ascending: false })),
       q(supabase.from('tank_dips').select('*').order('medido_em', { ascending: false }).limit(200)),
       getSides(), getHoses(),
       q(supabase.from('tank_cycle_status').select('*').order('iniciado_em', { ascending: false }).limit(300)),
       q(supabase.from('shifts').select('id, side_id').eq('estado', 'aberto')),
-      getProfiles(),
+      getProfiles(), getSettings(),
     ])
-    return { products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles: byId(profiles) }
+    return { products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles: byId(profiles), tol: Number(settings?.tolerancia_vareta ?? 50) }
   })
   if (loading && !data) return <Loading />
   if (error) return <ErrorNote error={error} onRetry={reload} />
-  const { products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles } = data
+  const { products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles, tol } = data
   const prod = byId(products), sd = byId(sides)
   const tk = Object.fromEntries(tanks.map(t => [t.id, { ...t, nome: `${t.nome} (${sd[t.side_id]?.nome || ''})` }]))
   const close = () => setModal(null)
@@ -103,21 +103,58 @@ export default function Stock() {
           </section>
         )}
         {tab === 'medicoes' && (
-          <section className="panel">
-            {dips.length === 0 ? <Empty title="Sem medições">Regista as medições da vareta para comparar com o sistema.</Empty> : (
-              <div className="table-wrap"><table className="t">
-                <thead><tr><th>Quando</th><th>Tanque</th><th className="right">Sistema</th><th className="right">Medido</th><th className="right">Diferença</th><th>Ajustado</th><th>Notas</th></tr></thead>
-                <tbody>{dips.map(d => (
-                  <tr key={d.id}>
-                    <td className="num">{dtt(d.medido_em)}</td><td>{tk[d.tank_id]?.nome}</td>
-                    <td className="right num">{lt(d.nivel_sistema)}</td><td className="right num">{lt(d.nivel_medido)}</td>
-                    <td className={`right num ${d.diferenca < 0 ? 'neg' : d.diferenca > 0 ? 'pos' : ''}`}><b>{lt(d.diferenca)}</b></td>
-                    <td>{d.ajustar ? 'Sim' : 'Não'}</td><td className="muted">{d.notas || ''}</td>
-                  </tr>
-                ))}</tbody>
-              </table></div>
-            )}
-          </section>
+          <div className="stack">
+            <section className="panel">
+              <div className="panel-head"><h2>Tendência por tanque</h2><span className="muted">soma das diferenças · tolerância {tol} L por medição</span></div>
+              {(() => {
+                const agora = Date.now(), dia = 86400000
+                const porTanque = tanks.filter(t => t.activo).map(t => {
+                  const ds = dips.filter(d => d.tank_id === t.id && !d.ajustar)
+                  const soma = (n) => ds.filter(d => agora - new Date(d.medido_em).getTime() <= n * dia).reduce((a, d) => a + Number(d.diferenca), 0)
+                  return { t, ds, ultima: ds[0], s7: soma(7), s30: soma(30), serie: ds.slice(0, 20).reverse() }
+                }).filter(x => x.ds.length)
+                if (!porTanque.length) return <Empty title="Ainda sem medições">Os caixas medem os tanques com a vareta quando fecham o turno.</Empty>
+                return (
+                  <div className="trend-grid">
+                    {porTanque.map(({ t, ultima, s7, s30, serie }) => {
+                      const max = Math.max(tol, ...serie.map(d => Math.abs(Number(d.diferenca))))
+                      const alerta = Math.abs(Number(ultima.diferenca)) > tol || Math.abs(s7) > tol * 3
+                      return (
+                        <div key={t.id} className={`trend-card ${alerta ? 'alerta' : ''}`}>
+                          <div className="row between"><b>{tk[t.id]?.nome}</b>{alerta && <span className="tag red">Verificar</span>}</div>
+                          <div className="spark" aria-hidden="true">{serie.map(d => {
+                            const v = Number(d.diferenca), h = Math.max(6, Math.abs(v) / max * 100)
+                            return <i key={d.id} style={{ height: h + '%', alignSelf: v < 0 ? 'flex-end' : 'flex-start', background: Math.abs(v) > tol ? 'var(--red)' : v < 0 ? '#E3A99B' : '#9FCDB2' }} title={`${dtt(d.medido_em)}: ${lt(v)}`} />
+                          })}</div>
+                          <div className="kv"><span>Última ({dtt(ultima.medido_em)})</span><VaretaDif dif={ultima.diferenca} tol={tol} /></div>
+                          <div className="kv"><span>Últimos 7 dias</span><VaretaDif dif={s7} tol={tol * 3} /></div>
+                          <div className="kv"><span>Últimos 30 dias</span><VaretaDif dif={s30} tol={tol * 10} /></div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
+            </section>
+            <section className="panel">
+              <div className="panel-head"><h2>Todas as medições</h2></div>
+              {dips.length === 0 ? <Empty title="Sem medições">Os caixas medem no fecho. Também podes registar aqui uma medição.</Empty> : (
+                <div className="table-wrap"><table className="t">
+                  <thead><tr><th>Quando</th><th>Tanque</th><th className="right">Sistema</th><th className="right">Vareta</th><th className="right">Diferença</th><th>Origem</th><th>Por</th><th>Notas</th></tr></thead>
+                  <tbody>{dips.map(d => (
+                    <tr key={d.id}>
+                      <td className="num">{dtt(d.medido_em)}</td><td>{tk[d.tank_id]?.nome}</td>
+                      <td className="right num">{lt(d.nivel_sistema)}</td><td className="right num">{lt(d.nivel_medido)}</td>
+                      <td className="right"><VaretaDif dif={d.diferenca} tol={tol} neutro={d.ajustar} /></td>
+                      <td>{d.origem === 'fecho' ? `Fecho do turno #${d.shift_id ?? '—'}` : d.ajustar ? 'Acerto do sistema' : 'Manual'}</td>
+                      <td>{profiles[d.created_by]?.nome || '—'}</td>
+                      <td className="muted">{d.notas || ''}</td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
+              )}
+            </section>
+          </div>
         )}
       </div>
 

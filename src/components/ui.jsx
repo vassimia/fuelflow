@@ -1,3 +1,4 @@
+import { lt } from '../lib/format.js'
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
@@ -191,4 +192,11 @@ export function printDoc(element) {
     root.unmount()
     host.remove()
   }, 150)
+}
+
+// Diferença vareta − sistema, com cor pela tolerância
+export function VaretaDif({ dif, tol = 50, neutro = false }) {
+  const d = Number(dif || 0), a = Math.abs(d)
+  const cls = neutro ? 'muted' : a > tol ? 'neg' : a > tol * 0.6 ? 'warn-txt' : 'pos'
+  return <b className={`num ${cls}`}>{d > 0 ? '+' : d < 0 ? '−' : ''}{lt(a)}</b>
 }

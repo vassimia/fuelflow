@@ -37,7 +37,9 @@ function Company() {
   const save = async (e) => {
     e.preventDefault()
     const { empresa, nuit, endereco, contacto, email, dados_bancarios, rodape } = v
-    if (await act(() => q(supabase.from('app_settings').update({ empresa, nuit, endereco, contacto, email, dados_bancarios, rodape, updated_at: new Date().toISOString() }).eq('id', 1)), 'Dados da empresa guardados')) { setF(null); reload() }
+    const tol = parseNum(v.tolerancia_vareta)
+    const tolerancia_vareta = tol == null || tol < 0 ? 50 : tol
+    if (await act(() => q(supabase.from('app_settings').update({ empresa, nuit, endereco, contacto, email, dados_bancarios, rodape, tolerancia_vareta, updated_at: new Date().toISOString() }).eq('id', 1)), 'Dados da empresa guardados')) { setF(null); reload() }
   }
   return (
     <form className="panel panel-body stack" style={{ maxWidth: 640 }} onSubmit={save}>
@@ -51,6 +53,9 @@ function Company() {
       <Field label="Email"><Input value={v.email || ''} onChange={set('email')} /></Field>
       <Field label="Dados bancários para pagamento" hint="Uma conta por linha (banco, nº de conta, NIB)"><Textarea value={v.dados_bancarios || ''} onChange={set('dados_bancarios')} /></Field>
       <Field label="Rodapé dos resumos e extratos"><Input value={v.rodape || ''} onChange={set('rodape')} /></Field>
+      <Field label="Tolerância da vareta (L)" hint="Diferença entre a vareta e o sistema a partir da qual a medição fica a vermelho e aparece um aviso no painel.">
+        <Input value={v.tolerancia_vareta ?? 50} onChange={set('tolerancia_vareta')} inputMode="decimal" style={{ maxWidth: 160 }} />
+      </Field>
       <div><button className="btn" disabled={!f}>Guardar</button></div>
     </form>
   )

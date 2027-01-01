@@ -30,6 +30,7 @@ export async function loadShift(id) {
     q(supabase.from('area_services').select('*').eq('shift_id', id).order('created_at')),
     q(supabase.from('shift_price_changes').select('*').eq('shift_id', id).order('id')),
   ])
+  const tanksToDip = readings.length ? await q(supabase.rpc('tanks_to_dip', { p_shift_id: id })).catch(() => []) : []
   // Mudanças de preço de cada mangueira (os litros depois contam ao preço novo)
   for (const r of readings) r.mudancas = priceChanges.filter(c => c.hose_id === r.hose_id)
   const totals = shift.estado === 'aberto' ? await shiftTotals(id) : shift
@@ -40,7 +41,7 @@ export async function loadShift(id) {
   // Último contador registado numa troca de tanque, por mangueira
   const lastSwitch = {}
   for (const sw of switches) for (const r of sw.switch_readings || []) lastSwitch[r.hose_id] = Number(r.leitura)
-  return { shift, readings, credit, other, cash, totals, switches, lastSwitch, services, priceChanges }
+  return { shift, readings, credit, other, cash, totals, switches, lastSwitch, services, priceChanges, tanksToDip }
 }
 
 // Valor de uma mangueira com as mudanças de preço do turno: litros × preço da abertura + ajustes

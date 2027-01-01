@@ -176,7 +176,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
       {aAcabar.map(t => (
         <div key={t.id} className="note warn tank-warn" role="alert">
           <Icon name="alert" size={22} />
-          <div style={{ flex: 1 }}><b>{t.nome} deve estar a acabar</b> (cerca de {lt(t.nivel_actual)} no início do turno). Quando a bomba deixar de puxar, regista a troca.</div>
+          <div style={{ flex: 1 }}><b>{t.nome} deve estar a acabar.</b> Quando a bomba deixar de puxar, regista a troca.</div>
           <Btn small onClick={() => setTroca(t.product_id)}>Trocar</Btn>
         </div>
       ))}
@@ -482,13 +482,20 @@ function ServiceForm({ shift, tipo, types, services, onClose, onSaved }) {
 }
 
 // ---------------------------------------------------------------- Fecho
-function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed, switches, lastSwitch, refs, tipo }) {
+function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed, switches, lastSwitch, refs, tipo, tanksToDip }) {
   const bombas = tipo === 'combustivel'
   const act = useAction()
   const [finals, setFinals] = useState(() => Object.fromEntries(readings.map(r => [r.id, r.leitura_final == null ? '' : String(r.leitura_final)])))
   const [cf, setCf] = useState({ metodo: 'numerario', tipo: 'entrada', valor: '', referencia: '', notas: '' })
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Vareta no fecho: guardada no telemóvel até fechar, para não se perder se a página recarregar
+  const chaveVareta = `ff-vareta-${shift.id}`
+  const [vareta, setVareta] = useState(() => { try { return JSON.parse(localStorage.getItem(chaveVareta) || '{}') } catch { return {} } })
+  const setV = (id, v) => setVareta(x => { const n = { ...x, [id]: v }; try { localStorage.setItem(chaveVareta, JSON.stringify(n)) } catch {} return n })
+  const tanquesVareta = tanksToDip || []
+  const faltaVareta = tanquesVareta.filter(t => t.obrigatorio && parseNum(vareta[t.tank_id]) == null)
+  const varetaMal = tanquesVareta.filter(t => { const v = parseNum(vareta[t.tank_id]); return v != null && (v < 0 || (Number(t.capacidade) > 0 && v > Number(t.capacidade))) })
 
   const rows = useMemo(() => readings.map(r => {
     const fin = parseNum(finals[r.id])
@@ -523,9 +530,13 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
   async function fechar() {
     setBusy(true)
     for (const r of readings) { if (!(await saveReading(r))) { setBusy(false); return } }
-    const ok = await act(() => q(supabase.rpc('close_shift', { p_shift_id: shift.id })))
+    const dips = tanquesVareta.map(t => ({ tank_id: t.tank_id, nivel: parseNum(vareta[t.tank_id]) })).filter(d => d.nivel != null)
+    const ok = await act(() => q(tanquesVareta.length
+      ? supabase.rpc('close_shift_with_dips', { p_shift_id: shift.id, p_dips: dips })
+      : supabase.rpc('close_shift', { p_shift_id: shift.id })))
     setBusy(false)
     if (ok) {
+      try { localStorage.removeItem(chaveVareta) } catch {}
       const s = await q(supabase.from('shifts').select('*').eq('id', shift.id).single()).catch(() => ({ ...shift, ...live }))
       onClosed(s)
     }
@@ -555,8 +566,32 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
         <div className="note">{switches.length === 1 ? 'Houve 1 troca de tanque' : `Houve ${switches.length} trocas de tanque`} neste turno: {switches.map(sw => `${hm(sw.feito_em)} ${refs.tanks.find(t => t.id === sw.tank_from)?.nome || '—'} → ${refs.tanks.find(t => t.id === sw.tank_to)?.nome}`).join('; ')}.</div>
       )}
 
+      {tanquesVareta.length > 0 && (
+        <section className="stack" style={{ gap: 10 }}>
+          <h2>2. Vareta dos tanques</h2>
+          <p className="muted">Mede cada tanque com a vareta e escreve os litros. Os tanques a trabalhar são obrigatórios.</p>
+          {tanquesVareta.map(t => {
+            const v = parseNum(vareta[t.tank_id])
+            const mal = varetaMal.includes(t)
+            return (
+              <div key={t.tank_id} className="reading">
+                <div className="row between">
+                  <div className="row" style={{ gap: 8 }}><span className="dot" style={{ background: prod[t.product_id]?.cor }} /><b>{t.nome}</b><span className="muted">{prod[t.product_id]?.nome}</span></div>
+                  {t.obrigatorio ? <span className="tag validado">A trabalhar</span> : <span className="tag">Parado · opcional</span>}
+                </div>
+                <Field label={`Vareta ${t.nome} (L)`} hint={Number(t.capacidade) > 0 ? `Capacidade ${lt(t.capacidade)}` : undefined}>
+                  <Input className="big" inputMode="decimal" value={vareta[t.tank_id] ?? ''} onChange={e => setV(t.tank_id, e.target.value)} placeholder="0" />
+                </Field>
+                {mal && <div className="note err">Tem de estar entre 0 e {lt(t.capacidade)}.</div>}
+                {v == null && t.obrigatorio && <span className="muted" style={{ fontSize: 13 }}>Por medir</span>}
+              </div>
+            )
+          })}
+        </section>
+      )}
+
       <section className="stack" style={{ gap: 10 }}>
-        <h2>{bombas ? '2. ' : '1. '}Valores entregues</h2>
+        <h2>{bombas ? (tanquesVareta.length ? '3. ' : '2. ') : '1. '}Valores entregues</h2>
         <p className="muted">Numerário, M-Pesa, e-Mola, POS e Go Fuel recebidos, e despesas pagas com dinheiro da caixa.</p>
         <form className="panel panel-body stack" onSubmit={addCash}>
           <div className="grid2">
@@ -574,13 +609,13 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
       </section>
 
       <section className="stack" style={{ gap: 10 }}>
-        <h2>{bombas ? '3. ' : '2. '}Resumo</h2>
+        <h2>{bombas ? (tanquesVareta.length ? '4. ' : '3. ') : '2. '}Resumo</h2>
         <div className="panel panel-body"><ShiftTotals totals={live} tipo={tipo} /></div>
       </section>
 
       <div className="op-foot"><div>
-        <Btn big disabled={busy || missing.length > 0 || bad.length > 0} onClick={() => setConfirm(true)}>
-          {missing.length ? `Falta a leitura de ${missing.length} mangueira${missing.length > 1 ? 's' : ''}` : 'Fechar turno'}
+        <Btn big disabled={busy || missing.length > 0 || bad.length > 0 || faltaVareta.length > 0 || varetaMal.length > 0} onClick={() => setConfirm(true)}>
+          {missing.length ? `Falta a leitura de ${missing.length} mangueira${missing.length > 1 ? 's' : ''}` : faltaVareta.length ? `Falta a vareta de ${faltaVareta.length} tanque${faltaVareta.length > 1 ? 's' : ''}` : 'Fechar turno'}
         </Btn>
       </div></div>
 

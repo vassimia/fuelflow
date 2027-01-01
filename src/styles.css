@@ -376,3 +376,10 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
 .prod-btn:has(input:focus-visible) { outline: 3px solid var(--yellow); outline-offset: 2px; }
+
+.warn-txt { color: #9a6a00; }
+.trend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; padding: 16px; }
+.trend-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.trend-card.alerta { border-color: #E7A99C; background: #FFF7F5; }
+.spark { display: flex; align-items: center; gap: 2px; height: 36px; }
+.spark i { flex: 1; min-width: 3px; border-radius: 1px; }

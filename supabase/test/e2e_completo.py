@@ -152,6 +152,12 @@ with sync_playwright() as p:
     vals = ['100500', '200300', '110400', '210200', '120300', '220100', '130200', '230100']
     for i, v in enumerate(vals):
         finais.nth(i).fill(v); finais.nth(i).blur(); op.wait_for_timeout(150)
+    # vareta (medição cega): o caixa não vê o nível do sistema
+    expect(op.get_by_role('heading', name='2. Vareta dos tanques')).to_be_visible()
+    expect(op.locator('.op-foot').get_by_role('button', name=re.compile('Falta a vareta de 2 tanques'))).to_be_disabled()
+    expect(op.get_by_text('6 300')).to_have_count(0)
+    op.get_by_label('Vareta TANQUE 2 - DIESEL (L)').fill('180')
+    op.get_by_label('Vareta TANQUE 3 - GASOLINA (L)').fill('6230')
     op.get_by_label('Valor (MT)').fill('150000'); op.get_by_role('button', name='Adicionar valor').click(); toast(op, 'Valor registado')
     op.wait_for_timeout(500); shot(op, 'C04_fecho_bombas')
     op.locator('.op-foot').get_by_role('button', name='Fechar turno').click()
@@ -202,9 +208,16 @@ with sync_playwright() as p:
     expect(ad.locator('tbody tr')).to_have_count(3)
     ad.locator('tbody tr', has_text='Lado A').first.click()
     expect(ad.get_by_role('heading', name='Fecho de caixa')).to_be_visible(timeout=10000)
+    vp = ad.locator('.panel', has_text='Vareta no fecho')
+    expect(vp.locator('tr', has_text='TANQUE 2')).to_contain_text('−20,00 L')
+    expect(vp.locator('tr', has_text='TANQUE 3')).to_contain_text('−70,00 L')
+    expect(vp.locator('tr', has_text='TANQUE 3').locator('.neg')).to_have_count(1)
     shot(ad, 'C06_turno_detalhe')
     ad.get_by_role('button', name='Validar').click(); toast(ad, '')
-    passo('turno validado pelo admin')
+    passo('turno validado pelo admin; vareta do fecho com diferenças (−20 L normal, −70 L alerta)')
+    ad.goto(BASE + '/#/'); ad.wait_for_timeout(1200)
+    expect(ad.get_by_text('Vareta fora da tolerância (50 L):')).to_be_visible()
+    passo('aviso da vareta no painel')
 
     ad.goto(BASE + '/#/stock'); ad.wait_for_timeout(1000)
     ad.get_by_role('button', name='Recepções (90 dias)').click()
