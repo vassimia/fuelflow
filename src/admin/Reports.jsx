@@ -10,14 +10,16 @@ const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, 
 export default function Reports() {
   const [per, setPer] = useState({ de: monthStart(), ate: today() })
   const { data, loading, error, reload } = useData(async () => {
-    const [products, profiles, clients, hoses, tanks, shifts, sales, payments, deliveries, sides, usage] = await Promise.all([
+    const [products, profiles, clients, hoses, tanks, shifts, sales, payments, deliveries, sides, usage, precosAntes] = await Promise.all([
       getProducts(), getProfiles(), getClients(), getHoses(), getTanks(),
       q(supabase.from('shifts').select('*').neq('estado', 'aberto').gte('fechado_em', dayStart(per.de)).lte('fechado_em', dayEnd(per.ate))),
       q(supabase.from('credit_sales').select('client_id, product_id, quantidade, total').gte('data', per.de).lte('data', per.ate)),
       q(supabase.from('payments').select('client_id, valor').gte('data', per.de).lte('data', per.ate)),
-      q(supabase.from('tank_deliveries').select('tank_id, quantidade').gte('data', per.de).lte('data', per.ate)),
+      q(supabase.from('tank_deliveries').select('tank_id, quantidade, preco_custo, data').gte('data', per.de).lte('data', per.ate)),
       getSides(),
       q(supabase.from('tank_usage').select('tank_id, litros').gte('created_at', dayStart(per.de)).lte('created_at', dayEnd(per.ate))),
+      // último preço de compra conhecido (para meses sem compras)
+      q(supabase.from('tank_deliveries').select('tank_id, preco_custo, data').not('preco_custo', 'is', null).lt('data', per.de).order('data', { ascending: false }).limit(100)),
     ])
     const ids = shifts.map(s => s.id)
     let readings = [], other = [], services = []
@@ -29,7 +31,7 @@ export default function Reports() {
       ])
       readings = readings.concat(r); other = other.concat(o); services = services.concat(sv)
     }
-    return { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage, services }
+    return { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage, services, precosAntes }
   }, [per.de, per.ate])
 
   const set = (k) => (e) => setPer(p => ({ ...p, [k]: e.target.value }))
@@ -45,7 +47,7 @@ export default function Reports() {
   if (loading && !data) return <div className="stack">{head}<Loading /></div>
   if (error) return <div className="stack">{head}<ErrorNote error={error} onRetry={reload} /></div>
 
-  const { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage, services } = data
+  const { products, profiles, clients, hoses, tanks, shifts, readings, other, sales, payments, deliveries, sides, usage, services, precosAntes } = data
   const prod = byId(products), prof = byId(profiles), cli = byId(clients), hose = byId(hoses)
   const tag = `${per.de}_${per.ate}`
 
@@ -100,6 +102,25 @@ export default function Reports() {
   payments.forEach(p => { porCli[p.client_id] = porCli[p.client_id] || { cred: 0, pago: 0 }; porCli[p.client_id].pago += Number(p.valor) })
   const cliRows = Object.entries(porCli).sort((a, b) => b[1].cred - a[1].cred)
 
+  // 4b. Compras e margem do combustível: custo médio das compras do período (ou o último preço conhecido)
+  const tankProd = Object.fromEntries(tanks.map(t => [t.id, t.product_id]))
+  const margem = products.filter(p => p.tipo === 'combustivel').map(p => {
+    const comp = deliveries.filter(d => tankProd[d.tank_id] === p.id)
+    const litrosComp = comp.reduce((a, d) => a + Number(d.quantidade), 0)
+    const comPreco = comp.filter(d => d.preco_custo != null)
+    const lp = comPreco.reduce((a, d) => a + Number(d.quantidade), 0)
+    const valorComp = comPreco.reduce((a, d) => a + Number(d.quantidade) * Number(d.preco_custo), 0)
+    const anterior = precosAntes.find(d => tankProd[d.tank_id] === p.id)
+    const custo = lp > 0 ? valorComp / lp : anterior ? Number(anterior.preco_custo) : null
+    const vend = readings.filter(r => r.product_id === p.id)
+    const litros = vend.reduce((a, r) => a + Number(r.litros), 0)
+    const vendas = vend.reduce((a, r) => a + Number(r.valor), 0)
+    const custoVendas = custo != null ? litros * custo : null
+    return { p, litrosComp, valorComp, semPreco: comp.length - comPreco.length, custo, origemCusto: lp > 0 ? 'período' : anterior ? 'último preço' : null, litros, vendas, custoVendas, margem: custoVendas != null ? vendas - custoVendas : null }
+  }).filter(m => m.litros || m.litrosComp)
+  const margemTotal = margem.reduce((a, m) => a + (m.margem ?? 0), 0)
+  const semPrecoTotal = margem.reduce((a, m) => a + m.semPreco, 0)
+
   // 5. Stock por tanque
   const saidas = {}
   usage.forEach(u => { saidas[u.tank_id] = (saidas[u.tank_id] || 0) + Number(u.litros) })
@@ -115,6 +136,31 @@ export default function Reports() {
         <div><div className="v">{mt(sales.reduce((a, s) => a + Number(s.total), 0))}</div><div className="l">Vendido a crédito</div></div>
         <div><div className="v">{shifts.length}</div><div className="l">Turnos fechados</div></div>
       </div>
+
+      <Section title="Compras e margem do combustível" onCSV={() => downloadCSV(`margem_${tag}.csv`, [['Produto', 'Litros comprados', 'Valor das compras', 'Custo médio/L', 'Litros vendidos', 'Vendas', 'Custo das vendas', 'Margem bruta', 'Margem/L'], ...margem.map(m => [m.p.nome, m.litrosComp, m.valorComp, m.custo ?? '', m.litros, m.vendas, m.custoVendas ?? '', m.margem ?? '', m.custo != null && m.litros ? m.margem / m.litros : ''])])}>
+        {margem.length === 0 ? <div className="panel-body muted">Sem vendas nem compras de combustível no período.</div> : <>
+          <div className="table-wrap"><table className="t">
+            <thead><tr><th>Produto</th><th className="right">Comprado</th><th className="right">Custo médio/L</th><th className="right">Vendido</th><th className="right">Vendas</th><th className="right">Custo das vendas</th><th className="right">Margem bruta</th><th className="right">Margem/L</th></tr></thead>
+            <tbody>{margem.map(m => (
+              <tr key={m.p.id}>
+                <td><span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: m.p.cor }} /><b>{m.p.nome}</b></span></td>
+                <td className="right num">{lt(m.litrosComp)}<div className="muted" style={{ fontSize: 12 }}>{mt(m.valorComp)}{m.semPreco ? ` · ${m.semPreco} sem preço` : ''}</div></td>
+                <td className="right num">{m.custo != null ? n2(m.custo) : <span className="muted">sem preço</span>}{m.origemCusto === 'último preço' && <div className="muted" style={{ fontSize: 12 }}>último preço</div>}</td>
+                <td className="right num">{lt(m.litros)}</td>
+                <td className="right num">{mt(m.vendas)}</td>
+                <td className="right num">{m.custoVendas != null ? mt(m.custoVendas) : '—'}</td>
+                <td className={`right num ${m.margem != null && m.margem < 0 ? 'neg' : ''}`}><b>{m.margem != null ? mt(m.margem) : '—'}</b></td>
+                <td className="right num">{m.margem != null && m.litros ? n2(m.margem / m.litros) : '—'}</td>
+              </tr>
+            ))}</tbody>
+            <tfoot><tr><td colSpan={6}>Margem bruta do combustível</td><td className="right num">{mt(margemTotal)}</td><td /></tr></tfoot>
+          </table></div>
+          <div className="panel-body muted" style={{ fontSize: 13, paddingTop: 10 }}>
+            Custo médio = preço médio das compras do período (ou o último preço, se não houve compras). Ainda não desconta perdas dos tanques nem despesas.
+            {semPrecoTotal > 0 && <b className="neg"> Há {semPrecoTotal} recepção(ões) sem preço no período: completa em Tanques e stock.</b>}
+          </div>
+        </>}
+      </Section>
 
       <Section title="Por área" onCSV={() => downloadCSV(`areas_${tag}.csv`, [['Área', 'Turnos', ...fuels.map(p => p.nome + ' (L)'), 'Vendas', 'Crédito', 'Diferença'], ...sides.map(x => [x.nome, porLado[x.id].n, ...fuels.map(p => porLado[x.id].l[p.id] || 0), porLado[x.id].vendas, porLado[x.id].credito, porLado[x.id].dif])])}>
         <table className="t"><thead><tr><th>Área</th><th className="right">Turnos</th>{fuels.map(p => <th key={p.id} className="right">{p.nome}</th>)}<th className="right">Vendas</th><th className="right">Crédito</th><th className="right">Diferença</th></tr></thead>

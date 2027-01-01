@@ -224,8 +224,17 @@ with sync_playwright() as p:
     passo('avisos da vareta e do manual/electrónico no painel')
 
     ad.goto(BASE + '/#/stock'); ad.wait_for_timeout(1000)
-    ad.get_by_role('button', name='Recepções (90 dias)').click()
+    ad.get_by_role('button', name=re.compile('Recepções e compras')).click()
     expect(ad.locator('tbody tr', has_text='PM-1001')).to_contain_text('−20,00 L')
+    # recepção do subgerente sem preço → o admin põe o preço (compra)
+    ad.get_by_role('button', name=re.compile('Recepções e compras')).click()
+    expect(ad.get_by_text('sem preço de compra (registadas pelo subgerente)')).to_be_visible()
+    ad.locator('tbody tr', has_text='PM-1001').get_by_role('button', name='Pôr preço').click()
+    m = ad.locator('.modal'); m.get_by_label('Preço de compra por litro (MT)').fill('95')
+    expect(m.get_by_text('Valor da compra: 950 000,00 MT')).to_be_visible()
+    m.get_by_role('button', name='Guardar preço').click(); toast(ad, 'Preço de compra guardado')
+    expect(ad.locator('tbody tr', has_text='PM-1001')).to_contain_text('950 000,00 MT')
+    passo('recepção do subgerente completada com preço de compra')
     ad.get_by_role('button', name='Ciclos e perdas').click(); ad.wait_for_timeout(500)
     shot(ad, 'C07_ciclos')
     passo('recepção e ciclos visíveis no stock')
@@ -247,6 +256,13 @@ with sync_playwright() as p:
     expect(ad.locator('.figures')).to_contain_text('2 586,00 MT')   # 5000 - 20 × 120,70
     passo('saldo pré-pago correcto depois do abastecimento')
 
+    ad.goto(BASE + '/#/relatorios'); ad.wait_for_timeout(1500)
+    mg = ad.locator('.panel', has_text='Compras e margem do combustível')
+    row = mg.locator('tbody tr', has_text='Gasóleo')
+    expect(row).to_contain_text('1 400,00 L'); expect(row).to_contain_text('168 980,00 MT')
+    expect(row).to_contain_text('133 000,00 MT'); expect(row).to_contain_text('35 980,00 MT'); expect(row).to_contain_text('25,70')
+    shot(ad, 'C09_margem')
+    passo('margem do gasóleo: 1 400 L × (120,70 − 95,00) = 35 980 MT')
     for r in ['', 'turnos', 'stock', 'clientes', 'lancamentos', 'pagamentos', 'faturas', 'relatorios', 'config', 'config/produtos', 'config/mangueiras', 'config/areas', 'config/utilizadores', 'config/conta']:
         ad.goto(f'{BASE}/#/{r}'); ad.wait_for_timeout(900)
         expect(ad.locator('.page h1').first).to_be_visible()

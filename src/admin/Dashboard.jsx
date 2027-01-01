@@ -10,7 +10,7 @@ export default function Dashboard({ go }) {
   const copiaDias = diasDesdeCopia()
   const { data, loading, error, reload } = useData(async () => {
     const since = addDays(today(), -6)
-    const [products, tanks, profiles, balances, openShifts, recent, monthShifts, sides, dips, settings] = await Promise.all([
+    const [products, tanks, profiles, balances, openShifts, recent, monthShifts, sides, dips, settings, semPreco] = await Promise.all([
       getProducts(), getTanks(), getProfiles(),
       q(supabase.from('client_balances').select('*').gt('saldo', 0).neq('modalidade', 'pre').order('saldo', { ascending: false })),
       q(supabase.from('shifts').select('*').eq('estado', 'aberto').order('aberto_em')),
@@ -19,11 +19,12 @@ export default function Dashboard({ go }) {
       getSides(),
       q(supabase.from('tank_dips').select('*').gte('medido_em', dayStart(addDays(today(), -2))).order('medido_em', { ascending: false })),
       getSettings(),
+      q(supabase.from('tank_deliveries').select('id').is('preco_custo', null).gte('data', addDays(today(), -90))),
     ])
     const ids = recent.map(s => s.id)
     const readings = ids.length ? await q(supabase.from('shift_readings').select('shift_id, hose_id, product_id, litros, valor, manual_dif').in('shift_id', ids)) : []
     const hosesAll = byId(await getHoses())
-    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides, dips, hosesAll, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
+    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides, dips, hosesAll, semPreco, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
   })
 
   if (loading && !data) return <Loading />
@@ -82,6 +83,9 @@ export default function Dashboard({ go }) {
           <div className="note warn tank-warn"><Icon name="alert" /><div style={{ flex: 1 }}><b>Manual e electrónico não batem ({data.tolManual} L):</b> {fora.map(r => `${data.hosesAll[r.hose_id]?.codigo} turno #${r.shift_id} ${Number(r.manual_dif) > 0 ? '+' : ''}${lt(r.manual_dif)}`).join(' · ')}</div><Btn small onClick={() => go('turnos/' + fora[0].shift_id)}>Ver turno</Btn></div>
         )
       })()}
+      {data.semPreco.length > 0 && (
+        <div className="note warn tank-warn"><Icon name="tank" /><div style={{ flex: 1 }}><b>{data.semPreco.length === 1 ? '1 recepção de combustível' : `${data.semPreco.length} recepções de combustível`} sem preço de compra.</b> Sem o preço, a margem do combustível fica incompleta.</div><Btn small onClick={() => go('stock')}>Pôr preços</Btn></div>
+      )}
       {lowTanks.length > 0 && (
         <div className="note warn tank-warn"><Icon name="alert" /><div><b>Abaixo do nível mínimo:</b> {lowTanks.map(t => `${t.nome} (${lt(t.nivel_actual)})`).join(', ')}</div></div>
       )}

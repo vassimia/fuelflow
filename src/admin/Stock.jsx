@@ -27,6 +27,7 @@ export default function Stock() {
   if (loading && !data) return <Loading />
   if (error) return <ErrorNote error={error} onRetry={reload} />
   const { products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles, tol } = data
+  const semPreco = deliveries.filter(d => d.preco_custo == null)
   const prod = byId(products), sd = byId(sides)
   const tk = Object.fromEntries(tanks.map(t => [t.id, { ...t, nome: `${t.nome} (${sd[t.side_id]?.nome || ''})` }]))
   const close = () => setModal(null)
@@ -72,15 +73,31 @@ export default function Stock() {
       <div>
         <div className="tabs">
           <button className={`tab ${tab === 'ciclos' ? 'on' : ''}`} onClick={() => setTab('ciclos')}>Ciclos e perdas</button>
-          <button className={`tab ${tab === 'recepcoes' ? 'on' : ''}`} onClick={() => setTab('recepcoes')}>Recepções (90 dias)</button>
+          <button className={`tab ${tab === 'recepcoes' ? 'on' : ''}`} onClick={() => setTab('recepcoes')}>Recepções e compras (90 dias){semPreco.length > 0 && <span className="tag red" style={{ marginLeft: 6 }}>{semPreco.length} sem preço</span>}</button>
           <button className={`tab ${tab === 'medicoes' ? 'on' : ''}`} onClick={() => setTab('medicoes')}>Medições</button>
         </div>
         {tab === 'ciclos' && <Cycles cycles={cycles} sides={sd} products={prod} />}
         {tab === 'recepcoes' && (
           <section className="panel">
+            {deliveries.length > 0 && (() => {
+              const porP = {}
+              for (const d of deliveries) {
+                const pid = tk[d.tank_id]?.product_id; porP[pid] = porP[pid] || { l: 0, lp: 0, v: 0 }
+                porP[pid].l += Number(d.quantidade)
+                if (d.preco_custo != null) { porP[pid].lp += Number(d.quantidade); porP[pid].v += Number(d.quantidade) * Number(d.preco_custo) }
+              }
+              return (
+                <div className="figures" style={{ padding: 16, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
+                  {Object.entries(porP).map(([pid, o]) => (
+                    <div key={pid}><div className="v">{mt(o.v)}</div><div className="l">{prod[pid]?.nome}: {lt(o.l)} comprados{o.lp ? ` · média ${n2(o.v / o.lp)} MT/L` : ''}{o.lp < o.l ? ' · falta preço em parte' : ''}</div></div>
+                  ))}
+                </div>
+              )
+            })()}
+            {semPreco.length > 0 && <div className="note warn" style={{ margin: '0 16px 12px' }}>{semPreco.length === 1 ? 'Há 1 recepção' : `Há ${semPreco.length} recepções`} sem preço de compra (registadas pelo subgerente). Carrega em "Pôr preço" com a fatura da Petromoc à mão.</div>}
             {deliveries.length === 0 ? <Empty title="Sem recepções registadas">O subgerente regista as descargas no telemóvel, na opção "Recepção de combustível" do login dos operadores.</Empty> : (
               <div className="table-wrap"><table className="t">
-                <thead><tr><th>Data</th><th>Tanque</th><th>Guia</th><th className="right">Litros na guia</th><th className="right">Vareta antes</th><th className="right">Vareta depois</th><th className="right">Diferença</th><th className="right">Custo total</th><th>Registado por</th><th /></tr></thead>
+                <thead><tr><th>Data</th><th>Tanque</th><th>Guia</th><th className="right">Litros na guia</th><th className="right">Vareta antes</th><th className="right">Vareta depois</th><th className="right">Diferença</th><th className="right">Preço/L</th><th className="right">Valor da compra</th><th>Registado por</th><th /></tr></thead>
                 <tbody>{deliveries.map(d => {
                   const entrou = d.nivel_antes != null && d.nivel_depois != null ? Number(d.nivel_depois) - Number(d.nivel_antes) : null
                   const df = entrou != null ? entrou - Number(d.quantidade) : null
@@ -92,7 +109,9 @@ export default function Stock() {
                       <td className="right num">{d.nivel_antes != null ? lt(d.nivel_antes) : '—'}</td>
                       <td className="right num">{d.nivel_depois != null ? lt(d.nivel_depois) : '—'}</td>
                       <td className={`right num ${df == null ? '' : df < -0.5 ? 'neg' : df > 0.5 ? 'pos' : ''}`}>{df == null ? '—' : Math.abs(df) <= 0.5 ? 'Certo' : `${df < 0 ? '−' : '+'}${lt(Math.abs(df))}`}</td>
-                      <td className="right num">{d.preco_custo ? mt(d.preco_custo * d.quantidade) : '—'}</td>
+                      <td className="right num">{d.preco_custo != null ? n2(d.preco_custo) : <Btn small onClick={() => setModal({ preco: d })}>Pôr preço</Btn>}</td>
+                      <td className="right num">{d.preco_custo != null ? <b>{mt(d.preco_custo * d.quantidade)}</b> : <span className="muted">—</span>}
+                        {d.preco_custo != null && <div><button className="btn ghost small" style={{ minHeight: 24, padding: '0 6px' }} onClick={() => setModal({ preco: d })}>corrigir</button></div>}</td>
                       <td>{profiles[d.created_by]?.nome || '—'}{d.notas && <div className="muted" style={{ fontSize: 12, maxWidth: 220 }}>{d.notas}</div>}</td>
                       <td className="right"><button className="x" aria-label="Apagar" onClick={() => apagarRecepcao(d)}>✕</button></td>
                     </tr>
@@ -162,6 +181,7 @@ export default function Stock() {
         busy={open.some(o => o.side_id === modal.preparar.id)} onClose={close} onSaved={() => { close(); reload() }} />}
       {modal?.troca && <SwitchTankForm productId={modal.productId} defaultTo={modal.to} sideId={modal.troca.id} sideName={modal.troca.nome} shiftId={open.find(o => o.side_id === modal.troca.id)?.id}
         tanks={tanks} hoses={hoses} products={products} onClose={close} onSaved={() => { close(); reload() }} />}
+      {modal?.preco && <PriceForm delivery={modal.preco} tank={tk[modal.preco.tank_id]} product={prod[tk[modal.preco.tank_id]?.product_id]} onClose={() => setModal(null)} onSaved={reload} />}
       {modal?.tanque !== undefined && <TankForm tank={modal.tanque} products={products} sides={sides} onClose={close} onSaved={reload} />}
       {modal === 'recepcao' && <DeliveryForm tanks={Object.values(tk).filter(t => t.activo)} onClose={close} onSaved={reload} />}
       {modal === 'medicao' && <DipForm tanks={Object.values(tk).filter(t => t.activo)} onClose={close} onSaved={reload} />}
@@ -207,6 +227,8 @@ function DeliveryForm({ tanks, onClose, onSaved }) {
   async function save() {
     const qtd = parseNum(f.quantidade)
     if (!qtd || qtd <= 0) throw new Error('Indica a quantidade recebida.')
+    const custo = parseNum(f.preco_custo)
+    if (!custo || custo <= 0) throw new Error('Indica o preço de compra por litro (da fatura da Petromoc).')
     await q(supabase.rpc('register_delivery', {
       p_tank_id: Number(f.tank_id), p_quantidade: qtd, p_guia: f.guia, p_fornecedor: f.fornecedor,
       p_nivel_antes: parseNum(f.antes), p_nivel_depois: parseNum(f.depois), p_notas: f.notas,
@@ -230,7 +252,9 @@ function DeliveryForm({ tanks, onClose, onSaved }) {
         <Field label="Vareta antes (L)" hint="Opcional"><Input value={f.antes} onChange={set('antes')} inputMode="decimal" /></Field>
         <Field label="Vareta depois (L)" hint="Opcional"><Input value={f.depois} onChange={set('depois')} inputMode="decimal" /></Field>
       </div>
-      <Field label="Custo por litro (MT)" hint="Opcional"><Input value={f.preco_custo} onChange={set('preco_custo')} inputMode="decimal" /></Field>
+      <Field label="Preço de compra por litro (MT)" hint={parseNum(f.preco_custo) && parseNum(f.quantidade) ? `Valor da compra: ${mt(parseNum(f.preco_custo) * parseNum(f.quantidade))}` : 'Da fatura da Petromoc.'}>
+        <Input required value={f.preco_custo} onChange={set('preco_custo')} inputMode="decimal" />
+      </Field>
       <Field label="Notas"><Textarea value={f.notas} onChange={set('notas')} /></Field>
     </FormModal>
   )
@@ -369,6 +393,26 @@ function PrepareSideForm({ side, tanks, hoses, products, busy, onClose, onSaved 
           </div>
         </div>
       ))}
+    </FormModal>
+  )
+}
+
+// Preço de compra de uma recepção (o admin completa com a fatura da Petromoc)
+function PriceForm({ delivery, tank, product, onClose, onSaved }) {
+  const [v, setV] = useState(delivery.preco_custo ?? '')
+  const p = parseNum(v)
+  async function save() {
+    if (!p || p <= 0) throw new Error('Indica o preço de compra por litro.')
+    await q(supabase.from('tank_deliveries').update({ preco_custo: p }).eq('id', delivery.id))
+    onSaved()
+    return 'Preço de compra guardado'
+  }
+  return (
+    <FormModal title="Preço de compra" onClose={onClose} onSubmit={save} submitLabel="Guardar preço">
+      <div className="note">{tank?.nome} · {product?.nome} · <b className="num">{lt(delivery.quantidade)}</b> · {dt(delivery.data)}{delivery.guia ? ` · guia ${delivery.guia}` : ''}</div>
+      <Field label="Preço de compra por litro (MT)" hint={p ? `Valor da compra: ${mt(p * Number(delivery.quantidade))}` : 'Da fatura da Petromoc.'}>
+        <Input className="big" autoFocus value={v} onChange={e => setV(e.target.value)} inputMode="decimal" />
+      </Field>
     </FormModal>
   )
 }

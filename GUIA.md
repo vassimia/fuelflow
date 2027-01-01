@@ -44,6 +44,8 @@ Para testar no teu computador: copia `.env.example` para `.env`, preenche, e cor
 
 ## Como funciona
 
+**Compras e margem do combustível**: cada recepção é uma compra com preço por litro (obrigatório no formulário do admin; nas do subgerente o admin carrega em "Pôr preço"). Relatórios › Compras e margem do combustível mostra o custo médio, o custo das vendas e a margem bruta por produto.
+
 **Leitura manual e electrónica**: o electrónico conta as vendas; o manual é pedido no fecho e na troca de tanque. Se os litros diferirem mais que a tolerância (Configuração › Empresa, 2 L), aparece um aviso no painel. Os contadores manuais acertam-se em Preparar lado ou em Mangueiras › Acertar contadores.
 
 **Vareta no fecho**: nos lados das bombas o caixa mede os tanques ao fechar (obrigatório para os tanques a trabalhar) sem ver o nível do sistema. O admin vê a diferença no turno, a tendência de 7 e 30 dias em Tanques e stock › Medições e um aviso no painel quando passa a tolerância (Configuração › Empresa, 50 L por defeito).
