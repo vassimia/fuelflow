@@ -107,14 +107,14 @@ function StartShift({ refs, history, onOpened }) {
         {side && bombasArea && (
           <section className="stack" style={{ gap: 8 }}>
             <h2 style={{ marginTop: 6 }}>Contadores iniciais</h2>
-            <p className="muted">Confirma que cada contador da bomba mostra este número:</p>
+            <p className="muted">Confirma que cada contador da bomba mostra estes números (electrónico em cima, manual em baixo):</p>
             {bombas.map(b => (
               <div key={b} className="reading" style={{ gap: 8 }}>
                 <b>{b}</b>
                 {hoses.filter(h => (h.bomba || '') === b).map(h => (
                   <div key={h.id} className="row between">
                     <span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: prod[h.product_id]?.cor }} />{h.codigo} <span className="muted">{prod[h.product_id]?.nome}</span></span>
-                    <Meter value={h.leitura_actual} size="sm" />
+                    <span className="stack" style={{ gap: 2, alignItems: 'flex-end' }}><Meter value={h.leitura_actual} size="sm" /><small className="muted num">Manual {n2(h.leitura_manual ?? 0)}</small></span>
                   </div>
                 ))}
               </div>
@@ -490,6 +490,13 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
   const bombas = tipo === 'combustivel'
   const act = useAction()
   const [finals, setFinals] = useState(() => Object.fromEntries(readings.map(r => [r.id, r.leitura_final == null ? '' : String(r.leitura_final)])))
+  const [manuais, setManuais] = useState(() => Object.fromEntries(readings.map(r => [r.id, r.manual_final == null ? '' : String(r.manual_final)])))
+  // Último manual conhecido: inicial ou o da troca de tanque
+  const manualMin = useMemo(() => {
+    const m = Object.fromEntries(readings.map(r => [r.hose_id, Number(r.manual_inicial ?? 0)]))
+    for (const sw of switches || []) for (const x of sw.switch_readings || []) if (x.leitura_manual != null) m[x.hose_id] = Math.max(m[x.hose_id] ?? 0, Number(x.leitura_manual))
+    return m
+  }, [readings, switches])
   const [cf, setCf] = useState({ metodo: 'numerario', tipo: 'entrada', valor: '', referencia: '', notas: '' })
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -505,8 +512,13 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
     const fin = parseNum(finals[r.id])
     const litros = fin == null ? null : fin - Number(r.leitura_inicial)
     const min = Math.max(lastSwitch[r.hose_id] ?? 0, ...(r.mudancas || []).map(c => Number(c.leitura)), Number(r.leitura_inicial))
-    return { ...r, fin, litros, min, valor: valorLeitura(r, fin), bad: fin != null && fin < min }
-  }), [readings, finals, lastSwitch])
+    const man = parseNum(manuais[r.id])
+    const manLitros = man == null ? null : man - Number(r.manual_inicial ?? 0)
+    const manBad = man != null && man < (manualMin[r.hose_id] ?? 0)
+    const manDif = manLitros != null && litros != null ? manLitros - litros : null
+    return { ...r, fin, litros, min, valor: valorLeitura(r, fin), bad: fin != null && fin < min, man, manLitros, manBad, manDif }
+  }), [readings, finals, lastSwitch, manuais, manualMin])
+  const faltaManual = rows.filter(r => r.man == null)
   const missing = rows.filter(r => r.fin == null)
   const bad = rows.filter(r => r.bad)
   const bomba = rows.reduce((a, r) => a + (r.valor || 0), 0)
@@ -519,6 +531,14 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
     if (fin == null || fin === Number(r.leitura_final)) return true
     if (fin < (lastSwitch[r.hose_id] ?? Number(r.leitura_inicial))) return false
     return act(() => q(supabase.from('shift_readings').update({ leitura_final: fin }).eq('id', r.id)))
+  }
+  async function saveManual(r) {
+    const man = parseNum(manuais[r.id])
+    if (man == null || man === (r.manual_final == null ? null : Number(r.manual_final))) return true
+    if (man < (manualMin[r.hose_id] ?? 0)) return false
+    const ok = await act(() => q(supabase.from('shift_readings').update({ manual_final: man }).eq('id', r.id)))
+    if (ok) r.manual_final = man
+    return ok
   }
   async function addCash(e) {
     e.preventDefault()
@@ -533,7 +553,7 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
 
   async function fechar() {
     setBusy(true)
-    for (const r of readings) { if (!(await saveReading(r))) { setBusy(false); return } }
+    for (const r of readings) { if (!(await saveReading(r)) || !(await saveManual(r))) { setBusy(false); return } }
     const dips = tanquesVareta.map(t => ({ tank_id: t.tank_id, nivel: parseNum(vareta[t.tank_id]) })).filter(d => d.nivel != null)
     const ok = await act(() => q(tanquesVareta.length
       ? supabase.rpc('close_shift_with_dips', { p_shift_id: shift.id, p_dips: dips })
@@ -550,19 +570,31 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
     <>
       {bombas && <section className="stack" style={{ gap: 10 }}>
         <h2>1. Leituras finais</h2>
-        <p className="muted">Escreve o número que cada contador mostra agora.</p>
+        <p className="muted">Escreve o que mostram o contador electrónico e o manual de cada mangueira. As vendas contam pelo electrónico.</p>
         {rows.map(r => (
           <div key={r.id} className="reading">
             <div className="row" style={{ gap: 6 }}><span className="dot" style={{ background: prod[r.product_id]?.cor }} /><b>{hoses[r.hose_id]?.codigo}</b><span className="muted">{hoses[r.hose_id]?.bomba} · {prod[r.product_id]?.nome} · {n2(precoActual(r))} MT/L</span></div>
             {r.mudancas?.map(c => <div key={c.id} className="note" style={{ padding: '6px 10px', fontSize: 13 }}>Preço mudou às {hm(c.feito_em)}: {n2(c.preco_antes)} → {n2(c.preco_depois)} MT/L. Contador nesse momento: <b className="num">{n2(c.leitura)}</b></div>)}
-            <div className="row between"><span className="muted">Inicial</span><Meter value={r.leitura_inicial} size="sm" /></div>
-            <Field label="Final">
+            <div className="row between"><span className="muted">Electrónico inicial</span><Meter value={r.leitura_inicial} size="sm" /></div>
+            <Field label={`Electrónico final ${hoses[r.hose_id]?.codigo}`}>
               <Input className="big num" inputMode="decimal" value={finals[r.id]} placeholder={n2(r.leitura_inicial)}
                 onChange={e => setFinals(x => ({ ...x, [r.id]: e.target.value }))} onBlur={() => saveReading(r)} />
             </Field>
             {lastSwitch[r.hose_id] != null && <div className="row between"><span className="muted">Na troca de tanque</span><Meter value={lastSwitch[r.hose_id]} size="sm" /></div>}
             {r.bad ? <div className="note err">A leitura final não pode ser menor que {n2(r.min)}{r.min > Number(r.leitura_inicial) ? ' (contador na troca de tanque ou na mudança de preço)' : ' (inicial)'}.</div>
               : r.litros != null && <div className="row between"><span>{lt(r.litros)}</span><b className="num">{mt(r.valor)}</b></div>}
+            <div className="manual-box">
+              <div className="row between"><span className="muted">Manual inicial</span><span className="num muted">{n2(r.manual_inicial ?? 0)}</span></div>
+              <Field label={`Manual final ${hoses[r.hose_id]?.codigo}`}>
+                <Input className="num" inputMode="decimal" value={manuais[r.id]} placeholder={n2(manualMin[r.hose_id] ?? 0)}
+                  onChange={e => setManuais(x => ({ ...x, [r.id]: e.target.value }))} onBlur={() => saveManual(r)} />
+              </Field>
+              {r.manBad ? <div className="note err">A leitura manual não pode ser menor que {n2(manualMin[r.hose_id] ?? 0)}.</div>
+                : r.manLitros != null && <div className="row between" style={{ fontSize: 14 }}>
+                    <span>Manual: {lt(r.manLitros)}</span>
+                    {r.manDif != null && <span className={Math.abs(r.manDif) > 0.5 ? 'warn-txt' : 'muted'}>{Math.abs(r.manDif) <= 0.5 ? 'igual ao electrónico' : `${r.manDif > 0 ? '+' : '−'}${lt(Math.abs(r.manDif))} que o electrónico`}</span>}
+                  </div>}
+            </div>
           </div>
         ))}
       </section>}
@@ -618,8 +650,8 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
       </section>
 
       <div className="op-foot"><div>
-        <Btn big disabled={busy || missing.length > 0 || bad.length > 0 || faltaVareta.length > 0 || varetaMal.length > 0} onClick={() => setConfirm(true)}>
-          {missing.length ? `Falta a leitura de ${missing.length} mangueira${missing.length > 1 ? 's' : ''}` : faltaVareta.length ? `Falta a vareta de ${faltaVareta.length} tanque${faltaVareta.length > 1 ? 's' : ''}` : 'Fechar turno'}
+        <Btn big disabled={busy || missing.length > 0 || bad.length > 0 || (bombas && (faltaManual.length > 0 || rows.some(r => r.manBad))) || faltaVareta.length > 0 || varetaMal.length > 0} onClick={() => setConfirm(true)}>
+          {missing.length ? `Falta a leitura de ${missing.length} mangueira${missing.length > 1 ? 's' : ''}` : bombas && faltaManual.length ? `Falta a leitura manual de ${faltaManual.length} mangueira${faltaManual.length > 1 ? 's' : ''}` : faltaVareta.length ? `Falta a vareta de ${faltaVareta.length} tanque${faltaVareta.length > 1 ? 's' : ''}` : 'Fechar turno'}
         </Btn>
       </div></div>
 

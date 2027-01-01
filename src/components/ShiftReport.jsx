@@ -2,19 +2,25 @@ import { mt, lt, n2, hm, METODOS_CAIXA } from '../lib/format.js'
 import { Meter } from './ui.jsx'
 
 // Resumo de um turno: leituras, crédito, outras vendas, caixa e totais
-export function ShiftReadings({ readings, hoses, products }) {
+export function ShiftReadings({ readings, hoses, products, tolManual = 2 }) {
+  const temManual = readings.some(r => r.manual_final != null)
   return (
     <div className="table-wrap">
-      <table className="t">
-        <thead><tr><th>Mangueira</th><th>Produto</th><th>Inicial</th><th>Final</th><th className="right">Litros</th><th className="right">Preço</th><th className="right">Valor</th></tr></thead>
+      <table className="t compact">
+        <thead><tr><th>Mangueira</th><th className="right">Inicial</th><th className="right">Final</th><th className="right">{temManual ? 'Litros (manual)' : 'Litros'}</th><th className="right">Preço</th><th className="right">Valor</th></tr></thead>
         <tbody>
           {readings.map(r => (
             <tr key={r.id}>
-              <td><b>{hoses[r.hose_id]?.codigo}</b><div className="muted" style={{ fontSize: 12 }}>{hoses[r.hose_id]?.bomba}</div></td>
-              <td><span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: products[r.product_id]?.cor }} />{products[r.product_id]?.nome}</span></td>
-              <td><Meter value={r.leitura_inicial} size="sm" /></td>
-              <td>{r.leitura_final == null ? <span className="muted">por ler</span> : <Meter value={r.leitura_final} size="sm" />}</td>
-              <td className="right num">{lt(r.litros)}</td>
+              <td><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><span className="dot" style={{ background: products[r.product_id]?.cor }} /><b>{hoses[r.hose_id]?.codigo}</b></span><div className="muted" style={{ fontSize: 12 }}>{hoses[r.hose_id]?.bomba} · {products[r.product_id]?.nome}</div></td>
+              <td className="right num">{n2(r.leitura_inicial)}{r.manual_inicial != null && r.manual_final != null && <div className="muted" style={{ fontSize: 12 }}>manual {n2(r.manual_inicial)}</div>}</td>
+              <td className="right num">{r.leitura_final == null ? <span className="muted">por ler</span> : n2(r.leitura_final)}{r.manual_final != null && <div className="muted" style={{ fontSize: 12 }}>manual {n2(r.manual_final)}</div>}</td>
+              <td className="right num">{lt(r.litros)}
+                {temManual && (r.manual_final == null ? <div className="muted" style={{ fontSize: 12 }}>manual —</div> : (
+                  <div style={{ fontSize: 12 }} title={`Manual ${n2(r.manual_inicial)} → ${n2(r.manual_final)}`}>
+                    <span className="muted">{lt(r.manual_litros)} </span>
+                    {r.manual_dif != null && <b className={Math.abs(Number(r.manual_dif)) > tolManual ? 'neg' : Math.abs(Number(r.manual_dif)) > 0.5 ? 'warn-txt' : 'pos'}>({Number(r.manual_dif) > 0 ? '+' : Number(r.manual_dif) < 0 ? '−' : '±'}{n2(Math.abs(Number(r.manual_dif)))})</b>}
+                  </div>))}
+              </td>
               <td className="right num">{n2(r.preco)}{r.mudancas?.map(c => <div key={c.id} className="muted" style={{ fontSize: 12 }}>→ {n2(c.preco_depois)} às {hm(c.feito_em)}<br />(contador {n2(c.leitura)})</div>)}</td>
               <td className="right num"><b>{mt(r.valor)}</b></td>
             </tr>

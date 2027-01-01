@@ -16,6 +16,7 @@ export default function SwitchTankForm({ sideId, sideName, shiftId, tanks, hoses
   const [sobra, setSobra] = useState('')
   const [notas, setNotas] = useState('')
   const [vals, setVals] = useState({})
+  const [mans, setMans] = useState({})
   const [chk, setChk] = useState({})
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
@@ -40,18 +41,21 @@ export default function SwitchTankForm({ sideId, sideName, shiftId, tanks, hoses
     if (!to) return setErr('Escolhe o tanque que vai começar a trabalhar.')
     const s = parseNum(sobra)
     if (from && (s == null || s < 0)) return setErr(`Escreve quanto ficou no ${from.nome} (medido na vareta).`)
-    const readings = []
+    const readings = [], manual = []
     if (shiftId) {
       for (const h of hs) {
         const v = parseNum(vals[h.id])
         if (v == null) return setErr(`Escreve o contador da mangueira ${h.codigo}.`)
         if (chk[h.id] != null && v < chk[h.id]) return setErr(`O contador de ${h.codigo} não pode ser menor que ${n2(chk[h.id])}.`)
         readings.push({ hose_id: h.id, leitura: v })
+        const m = parseNum(mans[h.id])
+        if (m == null) return setErr(`Escreve também o contador manual da mangueira ${h.codigo}.`)
+        manual.push({ hose_id: h.id, leitura_manual: m })
       }
     }
     setBusy(true)
     try {
-      await q(supabase.rpc('switch_tank', { p_side_id: sideId, p_product_id: Number(pid), p_tank_to: Number(to), p_sobra: from ? s : null, p_readings: readings, p_notas: notas.trim() || null }))
+      await q(supabase.rpc('switch_tank_full', { p_side_id: sideId, p_product_id: Number(pid), p_tank_to: Number(to), p_sobra: from ? s : null, p_readings: readings, p_notas: notas.trim() || null, p_manual: manual }))
       const novo = options.find(t => String(t.id) === String(to))
       toast(from ? `Troca registada: agora trabalha o ${novo?.nome}` : `${novo?.nome} ligado`)
       onSaved()
@@ -92,10 +96,12 @@ export default function SwitchTankForm({ sideId, sideName, shiftId, tanks, hoses
           {shiftId && hs.length > 0 && (
             <div className="stack" style={{ gap: 8 }}>
               <b>Contadores agora, no momento da troca</b>
+              <span className="muted" style={{ fontSize: 13 }}>Em cada mangueira: primeiro o electrónico, depois o manual.</span>
               {hs.map(h => (
                 <div key={h.id} className="reading" style={{ gap: 6 }}>
                   <div className="row between"><span><b>{h.codigo}</b> <span className="muted">{h.bomba}</span></span>{chk[h.id] != null && <Meter value={chk[h.id]} size="sm" />}</div>
                   <Input className="big num" inputMode="decimal" placeholder={chk[h.id] != null ? n2(chk[h.id]) : ''} value={vals[h.id] ?? ''} onChange={e => setVals(v => ({ ...v, [h.id]: e.target.value }))} aria-label={`Contador ${h.codigo}`} />
+                  <Input className="num" inputMode="decimal" placeholder="Manual" value={mans[h.id] ?? ''} onChange={e => setMans(v => ({ ...v, [h.id]: e.target.value }))} aria-label={`Manual ${h.codigo}`} />
                 </div>
               ))}
               {from && <div className="kv"><span>Saíram do {from.nome} desde o último registo</span><b className="num">{lt(litros)}</b></div>}

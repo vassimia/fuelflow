@@ -383,3 +383,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .trend-card.alerta { border-color: #E7A99C; background: #FFF7F5; }
 .spark { display: flex; align-items: center; gap: 2px; height: 36px; }
 .spark i { flex: 1; min-width: 3px; border-radius: 1px; }
+
+.manual-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 2px; border-radius: var(--radius-sm); background: var(--sunk); border: 1px dashed var(--line); }
+
+.t.compact th, .t.compact td { padding-left: 9px; padding-right: 9px; }
+.t.compact th:first-child, .t.compact td:first-child { padding-left: 14px; }

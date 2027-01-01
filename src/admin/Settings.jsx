@@ -39,7 +39,9 @@ function Company() {
     const { empresa, nuit, endereco, contacto, email, dados_bancarios, rodape } = v
     const tol = parseNum(v.tolerancia_vareta)
     const tolerancia_vareta = tol == null || tol < 0 ? 50 : tol
-    if (await act(() => q(supabase.from('app_settings').update({ empresa, nuit, endereco, contacto, email, dados_bancarios, rodape, tolerancia_vareta, updated_at: new Date().toISOString() }).eq('id', 1)), 'Dados da empresa guardados')) { setF(null); reload() }
+    const tm = parseNum(v.tolerancia_manual)
+    const tolerancia_manual = tm == null || tm < 0 ? 2 : tm
+    if (await act(() => q(supabase.from('app_settings').update({ empresa, nuit, endereco, contacto, email, dados_bancarios, rodape, tolerancia_vareta, tolerancia_manual, updated_at: new Date().toISOString() }).eq('id', 1)), 'Dados da empresa guardados')) { setF(null); reload() }
   }
   return (
     <form className="panel panel-body stack" style={{ maxWidth: 640 }} onSubmit={save}>
@@ -55,6 +57,9 @@ function Company() {
       <Field label="Rodapé dos resumos e extratos"><Input value={v.rodape || ''} onChange={set('rodape')} /></Field>
       <Field label="Tolerância da vareta (L)" hint="Diferença entre a vareta e o sistema a partir da qual a medição fica a vermelho e aparece um aviso no painel.">
         <Input value={v.tolerancia_vareta ?? 50} onChange={set('tolerancia_vareta')} inputMode="decimal" style={{ maxWidth: 160 }} />
+      </Field>
+      <Field label="Tolerância manual / electrónico (L por mangueira)" hint="Se os litros do contador manual e do electrónico de uma mangueira diferirem mais do que isto num turno, aparece um aviso.">
+        <Input value={v.tolerancia_manual ?? 2} onChange={set('tolerancia_manual')} inputMode="decimal" style={{ maxWidth: 160 }} />
       </Field>
       <div><button className="btn" disabled={!f}>Guardar</button></div>
     </form>
@@ -210,17 +215,22 @@ function Hoses() {
 
 function CountersForm({ side, hoses, products, onClose, onSaved }) {
   const [vals, setVals] = useState(() => Object.fromEntries(hoses.map(h => [h.id, String(h.leitura_actual)])))
+  const [mans, setMans] = useState(() => Object.fromEntries(hoses.map(h => [h.id, String(h.leitura_manual ?? 0)])))
   async function save() {
-    const items = []
+    const items = [], manuais = []
     for (const h of hoses) {
-      const v = parseNum(vals[h.id])
-      if (v == null || v < 0) throw new Error(`Contador inválido em ${h.codigo}.`)
+      const v = parseNum(vals[h.id]), m = parseNum(mans[h.id])
+      if (v == null || v < 0) throw new Error(`Contador electrónico inválido em ${h.codigo}.`)
+      if (m == null || m < 0) throw new Error(`Contador manual inválido em ${h.codigo}.`)
       if (v !== Number(h.leitura_actual)) items.push({ id: h.id, leitura: v })
+      if (m !== Number(h.leitura_manual ?? 0)) manuais.push({ id: h.id, leitura_manual: m })
     }
-    if (!items.length) return 'Nada mudou'
-    await q(supabase.rpc('set_hose_counters', { p_items: items }))
+    if (!items.length && !manuais.length) return 'Nada mudou'
+    if (items.length) await q(supabase.rpc('set_hose_counters', { p_items: items }))
+    if (manuais.length) await q(supabase.rpc('set_manual_counters', { p_items: manuais }))
     onSaved()
-    return `${items.length} contador${items.length > 1 ? 'es' : ''} actualizado${items.length > 1 ? 's' : ''}`
+    const n = items.length + manuais.length
+    return `${n} contador${n > 1 ? 'es' : ''} actualizado${n > 1 ? 's' : ''}`
   }
   const bombas = [...new Set(hoses.map(h => h.bomba))]
   return (
@@ -231,9 +241,13 @@ function CountersForm({ side, hoses, products, onClose, onSaved }) {
           <h3>{b}</h3>
           <div className="grid2">
             {hoses.filter(h => h.bomba === b).map(h => (
-              <Field key={h.id} label={`${h.codigo} — ${products[h.product_id]?.nome || ''}`}>
-                <Input value={vals[h.id]} onChange={e => setVals(v => ({ ...v, [h.id]: e.target.value }))} inputMode="decimal" />
-              </Field>
+              <div key={h.id} className="manual-box">
+                <b style={{ fontSize: 14 }}>{h.codigo} — {products[h.product_id]?.nome || ''}</b>
+                <div className="grid2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                  <Field label={`Electrónico ${h.codigo}`}><Input value={vals[h.id]} onChange={e => setVals(v => ({ ...v, [h.id]: e.target.value }))} inputMode="decimal" /></Field>
+                  <Field label={`Manual ${h.codigo}`}><Input value={mans[h.id]} onChange={e => setMans(v => ({ ...v, [h.id]: e.target.value }))} inputMode="decimal" /></Field>
+                </div>
+              </div>
             ))}
           </div>
         </div>

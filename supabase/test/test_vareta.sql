@@ -10,6 +10,8 @@ select 'tanques a medir (sem nível do sistema)' t, * from tanks_to_dip(:sid);
 update shift_readings r set leitura_final = greatest(leitura_inicial, coalesce(leitura_final, 0),
   coalesce((select max(leitura) from shift_price_changes c where c.shift_id = r.shift_id and c.hose_id = r.hose_id), 0),
   fuelflow.hose_checkpoint(r.shift_id, r.hose_id)) where shift_id = :sid;
+-- leitura manual (migração 016): igual à inicial
+update shift_readings set manual_final = coalesce(manual_inicial, 0) where shift_id = :sid;
 \set ON_ERROR_STOP off
 \echo '--- esperado ERRO: falta a vareta dos tanques a trabalhar'
 select close_shift_with_dips(:sid, '[]');

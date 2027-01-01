@@ -1,6 +1,6 @@
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { getProducts, getTanks, getProfiles, getSides, byId, ICONE_AREA, TIPOS_AREA, getSettings } from '../lib/refs.js'
+import { getProducts, getTanks, getProfiles, getSides, byId, ICONE_AREA, TIPOS_AREA, getSettings, getHoses } from '../lib/refs.js'
 import { mt, lt, n0, dt, hm, duration, addDays, today, monthStart, toISODate , dayStart, dayEnd } from '../lib/format.js'
 import { diasDesdeCopia } from '../lib/backup.js'
 import { PageHead, Loading, ErrorNote, Empty, Btn, Icon } from '../components/ui.jsx'
@@ -21,8 +21,9 @@ export default function Dashboard({ go }) {
       getSettings(),
     ])
     const ids = recent.map(s => s.id)
-    const readings = ids.length ? await q(supabase.from('shift_readings').select('shift_id, product_id, litros, valor').in('shift_id', ids)) : []
-    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides, dips, tol: Number(settings?.tolerancia_vareta ?? 50) }
+    const readings = ids.length ? await q(supabase.from('shift_readings').select('shift_id, hose_id, product_id, litros, valor, manual_dif').in('shift_id', ids)) : []
+    const hosesAll = byId(await getHoses())
+    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides, dips, hosesAll, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
   })
 
   if (loading && !data) return <Loading />
@@ -71,6 +72,14 @@ export default function Dashboard({ go }) {
         for (const d of data.dips) { if (vistos.has(d.tank_id) || d.ajustar) continue; vistos.add(d.tank_id); if (Math.abs(Number(d.diferenca)) > data.tol) fora.push(d) }
         return fora.length > 0 && (
           <div className="note err tank-warn"><Icon name="alert" /><div style={{ flex: 1 }}><b>Vareta fora da tolerância ({data.tol} L):</b> {fora.map(d => `${data.tanks.find(t => t.id === d.tank_id)?.nome} ${Number(d.diferenca) > 0 ? '+' : ''}${lt(d.diferenca)}`).join(' · ')}</div><Btn small onClick={() => go('stock')}>Ver medições</Btn></div>
+        )
+      })()}
+      {(() => {
+        const desde = Date.now() - 3 * 86400000
+        const recentes = new Set(data.recent.filter(s => new Date(s.fechado_em).getTime() >= desde).map(s => s.id))
+        const fora = data.readings.filter(r => recentes.has(r.shift_id) && r.manual_dif != null && Math.abs(Number(r.manual_dif)) > data.tolManual)
+        return fora.length > 0 && (
+          <div className="note warn tank-warn"><Icon name="alert" /><div style={{ flex: 1 }}><b>Manual e electrónico não batem ({data.tolManual} L):</b> {fora.map(r => `${data.hosesAll[r.hose_id]?.codigo} turno #${r.shift_id} ${Number(r.manual_dif) > 0 ? '+' : ''}${lt(r.manual_dif)}`).join(' · ')}</div><Btn small onClick={() => go('turnos/' + fora[0].shift_id)}>Ver turno</Btn></div>
         )
       })()}
       {lowTanks.length > 0 && (

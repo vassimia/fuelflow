@@ -86,15 +86,16 @@ with sync_playwright() as p:
         m.get_by_label(f'Nível {nome}').fill(v)
     m.locator('tr', has_text='TANQUE 1 - DIESEL').get_by_text('A trabalhar').click()
     m.locator('tr', has_text='TANQUE 3 - GASOLINA').get_by_text('A trabalhar').click()
-    inputs = m.locator('.field input')
-    for i, v in enumerate(['100000', '200000', '110000', '210000', '120000', '220000', '130000', '230000']): inputs.nth(i).fill(v)
+    for code, e, man in [('B1 - D', '100000', '10000'), ('B1 - S', '200000', '20000'), ('B2 - D', '110000', '11000'), ('B2 - S', '210000', '21000'),
+                         ('B3 - D', '120000', '12000'), ('B3 - S', '220000', '22000'), ('B4 - D', '130000', '13000'), ('B4 - S', '230000', '23000')]:
+        m.get_by_label(f'Electrónico {code}', exact=True).fill(e); m.get_by_label(f'Manual {code}', exact=True).fill(man)
     m.get_by_role('button', name='Guardar e preparar Lado A').click(); toast(ad, 'Lado A preparado')
     ad.wait_for_timeout(600)
     ad.get_by_role('button', name='Preparar Lado B').click()
     m = ad.locator('.modal')
     m.get_by_label('Nível TANQUE 5 - GASOLINA').fill('12000'); m.get_by_label('Nível TANQUE 6 - DIESEL').fill('14000')
-    inputs = m.locator('.field input')
-    for i, v in enumerate(['50000', '60000', '51000', '61000']): inputs.nth(i).fill(v)
+    for code, e, man in [('B5 - D', '50000', '5000'), ('B5 - S', '60000', '6000'), ('B6 - D', '51000', '5100'), ('B6 - S', '61000', '6100')]:
+        m.get_by_label(f'Electrónico {code}', exact=True).fill(e); m.get_by_label(f'Manual {code}', exact=True).fill(man)
     m.get_by_role('button', name='Guardar e preparar Lado B').click(); toast(ad, 'Lado B preparado')
     ad.wait_for_timeout(600); shot(ad, 'C02_stock')
     passo('Lado A e Lado B preparados (níveis, tanques a trabalhar, contadores)')
@@ -140,16 +141,19 @@ with sync_playwright() as p:
     m = op.locator('.modal')
     m.get_by_role('radio', name='Gasóleo').click()
     m.get_by_label(re.compile('Sobra no')).fill('300')
-    for code, v in [('B1 - D', '100300'), ('B2 - D', '110200'), ('B3 - D', '120100'), ('B4 - D', '130100')]:
-        m.get_by_label(f'Contador {code}').fill(v)
+    for code, v, man in [('B1 - D', '100300', '10300'), ('B2 - D', '110200', '11200'), ('B3 - D', '120100', '12100'), ('B4 - D', '130100', '13100')]:
+        m.get_by_label(f'Contador {code}').fill(v); m.get_by_label(f'Manual {code}').fill(man)
     m.get_by_role('button', name='Registar troca').click(); toast(op, 'Troca registada')
     shot(op, 'C03_turno_bombas')
     # fecho
     op.get_by_role('tab', name='Fecho').click()
-    finais = op.get_by_label('Final')
-    vals = ['100500', '110400', '120300', '130200', '200300', '210200', '220100', '230100']   # gasóleo primeiro, depois gasolina
-    for i, v in enumerate(vals):
-        finais.nth(i).fill(v); finais.nth(i).blur(); op.wait_for_timeout(150)
+    # electrónico conta; manual confere (B2 - S com +3 L no manual)
+    for code, e, man in [('B1 - D', '100500', '10500'), ('B2 - D', '110400', '11400'), ('B3 - D', '120300', '12300'), ('B4 - D', '130200', '13200'),
+                         ('B1 - S', '200300', '20300'), ('B2 - S', '210200', '21203'), ('B3 - S', '220100', '22100'), ('B4 - S', '230100', '23100')]:
+        f = op.get_by_label(f'Electrónico final {code}'); f.fill(e); f.blur(); op.wait_for_timeout(120)
+        if code == 'B4 - S': expect(op.locator('.op-foot').get_by_role('button', name=re.compile('Falta a leitura manual'))).to_be_disabled()
+        mf = op.get_by_label(f'Manual final {code}'); mf.fill(man); mf.blur(); op.wait_for_timeout(120)
+    expect(op.locator('.reading', has_text='B2 - S').get_by_text('+3,00 L que o electrónico')).to_be_visible()
     # vareta (medição cega): o caixa não vê o nível do sistema
     expect(op.get_by_role('heading', name='2. Vareta dos tanques')).to_be_visible()
     expect(op.locator('.op-foot').get_by_role('button', name=re.compile('Falta a vareta de 2 tanques'))).to_be_disabled()
@@ -210,12 +214,14 @@ with sync_playwright() as p:
     expect(vp.locator('tr', has_text='TANQUE 2')).to_contain_text('−20,00 L')
     expect(vp.locator('tr', has_text='TANQUE 3')).to_contain_text('−70,00 L')
     expect(vp.locator('tr', has_text='TANQUE 3').locator('.neg')).to_have_count(1)
+    expect(ad.locator('tr', has_text='B2 - S').first).to_contain_text('(+3,00)')
     shot(ad, 'C06_turno_detalhe')
     ad.get_by_role('button', name='Validar').click(); toast(ad, '')
     passo('turno validado pelo admin; vareta do fecho com diferenças (−20 L normal, −70 L alerta)')
     ad.goto(BASE + '/#/'); ad.wait_for_timeout(1200)
     expect(ad.get_by_text('Vareta fora da tolerância (50 L):')).to_be_visible()
-    passo('aviso da vareta no painel')
+    expect(ad.get_by_text('Manual e electrónico não batem (2 L):')).to_be_visible()
+    passo('avisos da vareta e do manual/electrónico no painel')
 
     ad.goto(BASE + '/#/stock'); ad.wait_for_timeout(1000)
     ad.get_by_role('button', name='Recepções (90 dias)').click()

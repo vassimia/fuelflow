@@ -11,7 +11,7 @@ export default function ShiftDetail({ id, go }) {
   const { data, loading, error, reload } = useData(async () => {
     const [s, hoses, products, clients, profiles, sides, tanks, dips, settings] = await Promise.all([loadShift(id), getHoses(), getProducts(), getClients(), getProfiles(), getSides(), getTanks(),
       q(supabase.from('tank_dips').select('*').eq('shift_id', id).order('id')), getSettings()])
-    return { ...s, hoses: byId(hoses), products: byId(products), clients: byId(clients), profiles: byId(profiles), sides: byId(sides), tanks: byId(tanks), dips, tol: Number(settings?.tolerancia_vareta ?? 50) }
+    return { ...s, hoses: byId(hoses), products: byId(products), clients: byId(clients), profiles: byId(profiles), sides: byId(sides), tanks: byId(tanks), dips, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
   }, [id])
 
   if (loading && !data) return <Loading />
@@ -90,7 +90,7 @@ export default function ShiftDetail({ id, go }) {
 
         {tipo === 'combustivel' && <section className="panel">
           <div className="panel-head"><h2>Leituras das mangueiras</h2><div className="spacer" /><span className="num muted">{lt(litros)} no total</span></div>
-          <ShiftReadings readings={readings} hoses={hoses} products={products} />
+          <ShiftReadings readings={readings} hoses={hoses} products={products} tolManual={data.tolManual} />
           {aberto && (
             <div className="panel-body row">
               {readings.map(r => <Btn key={r.id} small variant="secondary" icon="edit" onClick={() => editarFinal(r)}>Final {hoses[r.hose_id]?.codigo}</Btn>)}

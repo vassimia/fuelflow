@@ -303,6 +303,7 @@ function PrepareSideForm({ side, tanks, hoses, products, busy, onClose, onSaved 
   const [niveis, setNiveis] = useState({})
   const [activos, setActivos] = useState(() => Object.fromEntries(prods.map(p => [p.id, ts.find(t => t.product_id === p.id && t.estado === 'activo')?.id || ''])))
   const [conts, setConts] = useState(() => Object.fromEntries(hs.map(h => [h.id, String(h.leitura_actual)])))
+  const [mans, setMans] = useState(() => Object.fromEntries(hs.map(h => [h.id, String(h.leitura_manual ?? 0)])))
   async function save() {
     const levels = [], counters = [], active = []
     for (const t of ts) {
@@ -320,7 +321,14 @@ function PrepareSideForm({ side, tanks, hoses, products, busy, onClose, onSaved 
       if (!activos[p.id]) throw new Error(`Escolhe o tanque de ${p.nome} que está a trabalhar.`)
       active.push({ product_id: p.id, tank_id: Number(activos[p.id]) })
     }
+    const manuais = []
+    for (const h of hs) {
+      const v = parseNum(mans[h.id])
+      if (v == null || v < 0) throw new Error(`Contador manual inválido em ${h.codigo}.`)
+      if (v !== Number(h.leitura_manual ?? 0)) manuais.push({ id: h.id, leitura_manual: v })
+    }
     await q(supabase.rpc('prepare_side', { p_side_id: side.id, p_levels: levels, p_counters: counters, p_active: active }))
+    if (manuais.length) await q(supabase.rpc('set_manual_counters', { p_items: manuais }))
     onSaved()
     return `${side.nome} preparado`
   }
@@ -344,15 +352,19 @@ function PrepareSideForm({ side, tanks, hoses, products, busy, onClose, onSaved 
           </tbody></table></div>
         </div>
       ))}
-      <h3>2. Contadores das mangueiras (o número que a bomba mostra agora)</h3>
+      <h3>2. Contadores das mangueiras (o que a bomba mostra agora)</h3>
       {bombas.map(b => (
         <div key={b} className="stack" style={{ gap: 6 }}>
           <b>{b}</b>
           <div className="grid2">
             {hs.filter(h => h.bomba === b).map(h => (
-              <Field key={h.id} label={`${h.codigo} — ${products.find(p => p.id === h.product_id)?.nome || ''}`}>
-                <Input inputMode="decimal" value={conts[h.id]} onChange={e => setConts(x => ({ ...x, [h.id]: e.target.value }))} />
-              </Field>
+              <div key={h.id} className="manual-box" style={{ background: 'var(--surface)' }}>
+                <b style={{ fontSize: 14 }}>{h.codigo} — {products.find(p => p.id === h.product_id)?.nome || ''}</b>
+                <div className="grid2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                  <Field label={`Electrónico ${h.codigo}`}><Input inputMode="decimal" value={conts[h.id]} onChange={e => setConts(x => ({ ...x, [h.id]: e.target.value }))} /></Field>
+                  <Field label={`Manual ${h.codigo}`}><Input inputMode="decimal" value={mans[h.id]} onChange={e => setMans(x => ({ ...x, [h.id]: e.target.value }))} /></Field>
+                </div>
+              </div>
             ))}
           </div>
         </div>

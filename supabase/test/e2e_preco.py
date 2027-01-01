@@ -51,9 +51,9 @@ with sync_playwright() as p:
     # operador fecha: gasolina +150 L em cada mangueira, gasóleo sem vendas
     op.reload(); op.get_by_role('tab', name='Fecho').click()
     expect(op.get_by_text('Preço mudou às').first).to_be_visible(timeout=10000)
-    finais = op.get_by_label('Final')
-    for i, v in enumerate(['50000', '51000', '60150', '61150']):
-        finais.nth(i).fill(v); finais.nth(i).blur(); op.wait_for_timeout(200)
+    for code, e, man in [('B5 - D', '50000', '5000'), ('B6 - D', '51000', '5100'), ('B5 - S', '60150', '6150'), ('B6 - S', '61150', '6250')]:
+        f = op.get_by_label(f'Electrónico final {code}'); f.fill(e); f.blur(); op.wait_for_timeout(150)
+        mf = op.get_by_label(f'Manual final {code}'); mf.fill(man); mf.blur(); op.wait_for_timeout(150)
     expect(op.locator('.reading', has_text='B5 - S')).to_contain_text('14 814,00')   # 100×98,14 + 50×100
     shot(op, 'M02_fecho')
     op.get_by_label('Vareta TANQUE 5 - GASOLINA (L)').fill('11700'); op.get_by_label('Vareta TANQUE 6 - DIESEL (L)').fill('14000')
