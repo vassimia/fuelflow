@@ -69,7 +69,7 @@ export function StatementDoc({ settings, client, de, ate, saldoInicial, linhas, 
   )
 }
 
-// Fatura mensal
+// Resumo de consumo mensal (documento NÃO fiscal)
 export function InvoiceDoc({ settings, invoice, client, sales, products }) {
   // Resumo por produto e preço
   const groups = {}
@@ -80,7 +80,7 @@ export function InvoiceDoc({ settings, invoice, client, sales, products }) {
   }
   return (
     <div className="doc">
-      <Header settings={settings} title={`Fatura ${invoice.numero}`}
+      <Header settings={settings} title={`Resumo de consumo ${invoice.numero}`}
         right={<div>Data: {dt(invoice.emitida_em)}<br />Período: {dt(invoice.periodo_inicio)} a {dt(invoice.periodo_fim)}
           {invoice.estado === 'anulada' && <><br /><b>ANULADA</b></>}</div>} />
       <ClientBox client={client} />
@@ -89,7 +89,7 @@ export function InvoiceDoc({ settings, invoice, client, sales, products }) {
         <tbody>{Object.values(groups).map((g, i) => (
           <tr key={i}><td>{products[g.product_id]?.nome}</td><td className="r">{n2(g.qtd)} {products[g.product_id]?.unidade}</td><td className="r">{n2(g.preco)}</td><td className="r">{n2(g.total)}</td></tr>
         ))}</tbody>
-        <tfoot><tr><td colSpan={3}><b>Total a pagar (MT)</b></td><td className="r"><b>{n2(invoice.total)}</b></td></tr></tfoot>
+        <tfoot><tr><td colSpan={3}><b>Total do período (MT)</b></td><td className="r"><b>{n2(invoice.total)}</b></td></tr></tfoot>
       </table>
       {invoice.notas && <p style={{ marginTop: 10 }}>{invoice.notas}</p>}
       <h3 style={{ marginTop: 22 }}>Detalhe dos abastecimentos</h3>
@@ -100,6 +100,7 @@ export function InvoiceDoc({ settings, invoice, client, sales, products }) {
             <td className="r">{n2(s.quantidade)}</td><td className="r">{n2(s.preco_unit)}</td><td className="r">{n2(s.total)}</td></tr>
         ))}</tbody>
       </table>
+      <p style={{ marginTop: 18, padding: 8, border: '1px solid #000', fontSize: 12 }}><b>Documento não fiscal.</b> Resumo dos abastecimentos a crédito do período. A fatura oficial é emitida em software certificado pela Autoridade Tributária.</p>
       <Footer settings={settings} />
     </div>
   )

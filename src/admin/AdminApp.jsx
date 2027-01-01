@@ -22,7 +22,7 @@ const NAV = [
   { to: 'clientes', label: 'Clientes', icon: 'clients' },
   { to: 'lancamentos', label: 'Lançamentos', icon: 'credit' },
   { to: 'pagamentos', label: 'Pagamentos', icon: 'payment' },
-  { to: 'faturas', label: 'Faturas', icon: 'invoice' },
+  { to: 'faturas', label: 'Resumos de consumo', icon: 'invoice' },
   { group: 'Gestão' },
   { to: 'relatorios', label: 'Relatórios', icon: 'report' },
   { to: 'config', label: 'Configuração', icon: 'settings' },

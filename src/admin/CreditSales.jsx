@@ -32,7 +32,7 @@ export default function CreditSales({ go }) {
     act(() => q(supabase.from('credit_sales').delete().eq('id', s.id)), 'Lançamento apagado').then(ok => ok && reload())
 
   const exportar = () => downloadCSV(`lancamentos_${f.de}_${f.ate}.csv`, [
-    ['Data', 'Cliente', 'Requisição', 'Matrícula', 'Motorista', 'Produto', 'Quantidade', 'Preço', 'Total', 'Turno', 'Registado por', 'Faturado', 'Foto'],
+    ['Data', 'Cliente', 'Requisição', 'Matrícula', 'Motorista', 'Produto', 'Quantidade', 'Preço', 'Total', 'Turno', 'Registado por', 'No resumo', 'Foto'],
     ...sales.map(s => [s.data, cli[s.client_id]?.nome, s.requisicao, s.matricula, s.motorista, prod[s.product_id]?.nome, s.quantidade, s.preco_unit, s.total, s.shift_id || '', prof[s.created_by]?.nome || '', s.invoice_id ? 'sim' : 'não', s.foto_path ? 'sim' : 'não']),
   ])
 
@@ -75,7 +75,7 @@ export default function CreditSales({ go }) {
                   <td className="right num">{n2(s.quantidade)}</td>
                   <td className="right num">{n2(s.preco_unit)}</td>
                   <td className="right num"><b>{mt(s.total)}</b></td>
-                  <td>{s.shift_id ? <a href={`#/turnos/${s.shift_id}`}>Turno #{s.shift_id}</a> : <span className="muted">Escritório</span>} {s.invoice_id && <Tag kind="fechado">Faturado</Tag>}</td>
+                  <td>{s.shift_id ? <a href={`#/turnos/${s.shift_id}`}>Turno #{s.shift_id}</a> : <span className="muted">Escritório</span>} {s.invoice_id && <Tag kind="fechado">No resumo</Tag>}</td>
                   <td className="right" style={{ whiteSpace: 'nowrap' }}>
                     <button className="x" aria-label="Editar" onClick={() => setModal({ venda: s })}>✎</button>
                     {!s.invoice_id && <button className="x" aria-label="Apagar" onClick={() => apagar(s)}>✕</button>}

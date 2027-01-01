@@ -1,6 +1,7 @@
 -- Imita o ambiente Supabase para testes locais (NÃO correr no Supabase real)
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
 create schema auth;
 create schema extensions;
 create table auth.users (

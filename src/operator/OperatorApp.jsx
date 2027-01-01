@@ -128,9 +128,20 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
   if (loading && !data) return <Loading />
   if (error) return <div className="op-body"><ErrorNote error={error} onRetry={reload} /></div>
   const ctx = { ...data, prod, hoses, cli, refs, reload }
+  // Tanques a trabalhar neste lado que estão perto do fim (nível mínimo, ou lastro + 500 L)
+  const aAcabar = refs.tanks.filter(t => t.side_id === data.shift.side_id && t.estado === 'activo').filter(t => {
+    const limite = Number(t.nivel_minimo) > 0 ? Number(t.nivel_minimo) : Number(t.lastro ?? 200) + 500
+    return Number(t.nivel_actual) <= limite
+  })
 
   return (
     <div className="op-body" style={{ paddingTop: 0 }}>
+      {aAcabar.map(t => (
+        <div key={t.id} className="note warn tank-warn" role="alert" style={{ marginTop: 12 }}>
+          <div style={{ flex: 1 }}><b>{t.nome} deve estar a acabar</b> (cerca de {lt(t.nivel_actual)} no início do turno). Quando a bomba deixar de puxar, regista a troca.</div>
+          <Btn small onClick={() => setTroca(t.product_id)}>Trocar</Btn>
+        </div>
+      ))}
       <div className="tabs" style={{ position: 'sticky', top: 56, background: 'var(--paper)', zIndex: 10, marginBottom: 0 }}>
         <button className={`tab ${tab === 'credito' ? 'on' : ''}`} onClick={() => setTab('credito')}>Crédito ({data.credit.length})</button>
         <button className={`tab ${tab === 'outras' ? 'on' : ''}`} onClick={() => setTab('outras')}>Outras vendas</button>
@@ -140,7 +151,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
       {tab === 'outras' && <OtherTab {...ctx} />}
       {tab === 'fecho' && <CloseTab {...ctx} onClosed={onClosed} />}
       <Btn variant="secondary" icon="tank" onClick={() => setTroca(true)}>Trocar tanque (tanque chegou ao lastro)</Btn>
-      {troca && <SwitchTankForm sideId={data.shift.side_id} sideName={refs.sides[data.shift.side_id]?.nome} shiftId={shiftId}
+      {troca && <SwitchTankForm productId={typeof troca === 'number' ? troca : undefined} sideId={data.shift.side_id} sideName={refs.sides[data.shift.side_id]?.nome} shiftId={shiftId}
         tanks={refs.tanks} hoses={refs.hoses} products={refs.products}
         onClose={() => setTroca(false)} onSaved={() => { setTroca(false); reload(); reloadRefs() }} />}
     </div>

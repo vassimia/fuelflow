@@ -48,7 +48,7 @@ export default function ClientDetail({ id, go }) {
   const close = () => setModal(null)
 
   const imprimirExtrato = () => printDoc(<StatementDoc settings={settings} client={client} de={per.de} ate={per.ate} saldoInicial={saldoInicial} linhas={linhas} products={prod} />)
-  const imprimirFatura = (inv) => printDoc(<InvoiceDoc settings={settings} invoice={inv} client={client} sales={sales.filter(s => s.invoice_id === inv.id)} products={prod} />)
+  const imprimirResumo = (inv) => printDoc(<InvoiceDoc settings={settings} invoice={inv} client={client} sales={sales.filter(s => s.invoice_id === inv.id)} products={prod} />)
   const exportar = () => downloadCSV(`extrato_${client.nome}_${per.de}_${per.ate}.csv`, [
     ['Data', 'Tipo', 'Descrição', 'Requisição', 'Matrícula', 'Débito', 'Crédito', 'Saldo'],
     ['', '', 'Saldo anterior', '', '', '', '', saldoInicial],
@@ -60,8 +60,8 @@ export default function ClientDetail({ id, go }) {
     act(() => q(supabase.from('credit_sales').delete().eq('id', s.id)), 'Lançamento apagado').then(ok => ok && reload())
   const apagarPag = (p) => confirmar(`Apagar o pagamento de ${mt(p.valor)}?`) &&
     act(() => q(supabase.from('payments').delete().eq('id', p.id)), 'Pagamento apagado').then(ok => ok && reload())
-  const anular = (inv) => confirmar(`Anular a fatura ${inv.numero}? Os lançamentos voltam a ficar por faturar.`) &&
-    act(() => q(supabase.rpc('cancel_invoice', { p_invoice_id: inv.id })), 'Fatura anulada').then(ok => ok && reload())
+  const anular = (inv) => confirmar(`Anular o resumo ${inv.numero}? Os lançamentos voltam a ficar livres para outro resumo.`) &&
+    act(() => q(supabase.rpc('cancel_invoice', { p_invoice_id: inv.id })), 'Resumo anulado').then(ok => ok && reload())
 
   return (
     <div className="stack" style={{ gap: 18 }}>
@@ -87,13 +87,13 @@ export default function ClientDetail({ id, go }) {
       <div className="row">
         <Btn icon="plus" onClick={() => setModal('venda')}>Novo lançamento</Btn>
         <Btn icon="payment" onClick={() => setModal('pagamento')}>Registar pagamento</Btn>
-        <Btn variant="secondary" icon="invoice" onClick={() => setModal('fatura')}>Emitir fatura</Btn>
+        <Btn variant="secondary" icon="invoice" onClick={() => setModal('fatura')}>Emitir resumo de consumo</Btn>
       </div>
 
       <div>
         <div className="tabs">
           <button className={`tab ${tab === 'extrato' ? 'on' : ''}`} onClick={() => setTab('extrato')}>Extrato</button>
-          <button className={`tab ${tab === 'faturas' ? 'on' : ''}`} onClick={() => setTab('faturas')}>Faturas ({invoices.length})</button>
+          <button className={`tab ${tab === 'faturas' ? 'on' : ''}`} onClick={() => setTab('faturas')}>Resumos de consumo ({invoices.length})</button>
         </div>
 
         {tab === 'extrato' && (
@@ -114,7 +114,7 @@ export default function ClientDetail({ id, go }) {
                     <tr key={l.tipo + l.id}>
                       <td className="num">{dt(l.data)}</td>
                       <td>{l.tipo === 'venda'
-                        ? <>{n2(l.quantidade)} {prod[l.product_id]?.unidade} {prod[l.product_id]?.nome} × {n2(l.preco_unit)}{l.invoice_id && <Tag kind="fechado">{invoices.find(i => i.id === l.invoice_id)?.numero || 'Faturado'}</Tag>}</>
+                        ? <>{n2(l.quantidade)} {prod[l.product_id]?.unidade} {prod[l.product_id]?.nome} × {n2(l.preco_unit)}{l.invoice_id && <Tag kind="fechado">{invoices.find(i => i.id === l.invoice_id)?.numero || 'No resumo'}</Tag>}</>
                         : <span className="pos">Pagamento {METODOS_PAG[l.metodo]} {l.referencia || ''}</span>}</td>
                       <td>{l.requisicao || ''} {l.foto_path && <PhotoButton path={l.foto_path} />}</td>
                       <td>{l.matricula || ''}</td>
@@ -138,7 +138,7 @@ export default function ClientDetail({ id, go }) {
 
         {tab === 'faturas' && (
           <section className="panel">
-            {invoices.length === 0 ? <Empty title="Ainda sem faturas" action={<Btn onClick={() => setModal('fatura')}>Emitir fatura</Btn>}>As faturas juntam os lançamentos de um período.</Empty> : (
+            {invoices.length === 0 ? <Empty title="Ainda sem resumos de consumo" action={<Btn onClick={() => setModal('fatura')}>Emitir resumo</Btn>}>O resumo junta os lançamentos de um período para enviar ao cliente com a fatura oficial.</Empty> : (
               <table className="t">
                 <thead><tr><th>Número</th><th>Período</th><th>Emitida</th><th>Estado</th><th className="right">Total</th><th /></tr></thead>
                 <tbody>{invoices.map(inv => (
@@ -149,7 +149,7 @@ export default function ClientDetail({ id, go }) {
                     <td>{inv.estado === 'anulada' ? <Tag kind="red">Anulada</Tag> : <Tag kind="fechado">Emitida</Tag>}</td>
                     <td className="right num"><b>{mt(inv.total)}</b></td>
                     <td className="right" style={{ whiteSpace: 'nowrap' }}>
-                      <Btn small variant="ghost" icon="print" onClick={() => imprimirFatura(inv)}>Imprimir</Btn>
+                      <Btn small variant="ghost" icon="print" onClick={() => imprimirResumo(inv)}>Imprimir</Btn>
                       {inv.estado !== 'anulada' && <Btn small variant="ghost" onClick={() => anular(inv)}>Anular</Btn>}
                     </td>
                   </tr>

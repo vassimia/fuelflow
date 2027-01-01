@@ -104,7 +104,7 @@ export function CreditSaleForm({ sale, clients, products, clientId, onClose, onS
       {sale?.foto_path && !foto && <div className="row"><span className="muted">Foto guardada:</span><PhotoButton path={sale.foto_path} small={false} /></div>}
       <PhotoInput file={foto} onChange={setFoto} label={sale?.foto_path ? 'Substituir foto da requisição' : 'Foto da requisição'} />
       <div className="kv total"><span>Total</span><span className="num">{mt(total)}</span></div>
-      {sale?.invoice_id && <div className="note warn">Este lançamento já está numa fatura. Se mudares o valor, anula e volta a emitir a fatura.</div>}
+      {sale?.invoice_id && <div className="note warn">Este lançamento já está num resumo de consumo. Se mudares o valor, anula e volta a emitir o resumo.</div>}
     </FormModal>
   )
 }
@@ -146,7 +146,7 @@ export function PaymentForm({ clients, clientId, saldo, onClose, onSaved }) {
   )
 }
 
-// ---------------------------------------------------------------- Fatura
+// ---------------------------------------------------------------- Resumo de consumo
 export function InvoiceForm({ clients, clientId, onClose, onSaved }) {
   const prev = new Date(); prev.setMonth(prev.getMonth() - 1)
   const [f, set] = useForm({ client_id: clientId || '', inicio: monthStart(prev), fim: monthEnd(prev), notas: '' })
@@ -163,10 +163,10 @@ export function InvoiceForm({ clients, clientId, onClose, onSaved }) {
   async function save() {
     const id = await q(supabase.rpc('create_invoice', { p_client_id: Number(f.client_id), p_inicio: f.inicio, p_fim: f.fim, p_notas: f.notas.trim() || null }))
     onSaved?.(id)
-    return 'Fatura emitida'
+    return 'Resumo de consumo emitido'
   }
   return (
-    <FormModal title="Emitir fatura" onClose={onClose} onSubmit={save} submitLabel="Emitir fatura">
+    <FormModal title="Emitir resumo de consumo" onClose={onClose} onSubmit={save} submitLabel="Emitir resumo">
       <Field label="Cliente">
         <Select required value={f.client_id} onChange={set('client_id')} disabled={!!clientId}>
           <option value="">Escolher cliente…</option>
@@ -177,11 +177,11 @@ export function InvoiceForm({ clients, clientId, onClose, onSaved }) {
         <Field label="Período: de"><Input type="date" required value={f.inicio} onChange={set('inicio')} /></Field>
         <Field label="até"><Input type="date" required value={f.fim} onChange={set('fim')} /></Field>
       </div>
-      <Field label="Notas na fatura"><Input value={f.notas} onChange={set('notas')} /></Field>
+      <Field label="Notas no resumo"><Input value={f.notas} onChange={set('notas')} /></Field>
       {preview && (preview.n === 0
-        ? <div className="note warn">Não há lançamentos por faturar neste período.</div>
-        : <div className="note">{preview.n} lançamentos por faturar, total <b className="num">{mt(preview.total)}</b>.</div>)}
-      <p className="muted" style={{ fontSize: 13 }}>Só entram lançamentos que ainda não estão noutra fatura. O número é atribuído automaticamente (FT {new Date().getFullYear()}/…).</p>
+        ? <div className="note warn">Não há lançamentos por incluir neste período.</div>
+        : <div className="note">{preview.n} lançamentos por incluir, total <b className="num">{mt(preview.total)}</b>.</div>)}
+      <p className="muted" style={{ fontSize: 13 }}>Só entram lançamentos que ainda não estão noutro resumo. O número é atribuído automaticamente (RC {new Date().getFullYear()}/…). Este resumo não é uma fatura fiscal: a fatura oficial é emitida no software certificado pela AT.</p>
     </FormModal>
   )
 }

@@ -22,17 +22,17 @@ export default function Invoices() {
     const sales = await act(() => q(supabase.from('credit_sales').select('*').eq('invoice_id', inv.id).order('data')))
     if (sales) printDoc(<InvoiceDoc settings={data.settings} invoice={inv} client={cli[inv.client_id]} sales={sales} products={byId(data.products)} />)
   }
-  const anular = (inv) => confirmar(`Anular a fatura ${inv.numero}? Os lançamentos voltam a ficar por faturar.`) &&
-    act(() => q(supabase.rpc('cancel_invoice', { p_invoice_id: inv.id })), 'Fatura anulada').then(ok => ok && reload())
+  const anular = (inv) => confirmar(`Anular o resumo ${inv.numero}? Os lançamentos voltam a ficar livres para outro resumo.`) &&
+    act(() => q(supabase.rpc('cancel_invoice', { p_invoice_id: inv.id })), 'Resumo anulado').then(ok => ok && reload())
   const invs = data?.invoices || []
   return (
     <div className="stack">
-      <PageHead title="Faturas" sub="Cada fatura junta os lançamentos de um cliente num período.">
-        <Btn icon="plus" onClick={() => setNovo(true)} disabled={!data}>Emitir fatura</Btn>
+      <PageHead title="Resumos de consumo" sub="Juntam os lançamentos de um cliente num período. Não são faturas fiscais: envia-os com a fatura oficial do software certificado.">
+        <Btn icon="plus" onClick={() => setNovo(true)} disabled={!data}>Emitir resumo</Btn>
       </PageHead>
       <ErrorNote error={error} onRetry={reload} />
       <div className="panel">
-        {loading && !data ? <Loading /> : invs.length === 0 ? <Empty title="Ainda sem faturas" action={<Btn onClick={() => setNovo(true)}>Emitir a primeira fatura</Btn>} /> : (
+        {loading && !data ? <Loading /> : invs.length === 0 ? <Empty title="Ainda sem resumos de consumo" action={<Btn onClick={() => setNovo(true)}>Emitir o primeiro resumo</Btn>} /> : (
           <div className="table-wrap"><table className="t">
             <thead><tr><th>Número</th><th>Cliente</th><th>Período</th><th>Emitida</th><th>Estado</th><th className="right">Total</th><th /></tr></thead>
             <tbody>{invs.map(inv => (

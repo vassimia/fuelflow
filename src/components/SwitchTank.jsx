@@ -5,7 +5,7 @@ import { Modal, Field, Input, Select, Btn, Meter, useToast } from './ui.jsx'
 
 // Trocar o tanque que está a trabalhar num lado (ou ligar o primeiro).
 // shiftId: turno aberto no lado (se houver) — nesse caso pedem-se os contadores das mangueiras.
-export default function SwitchTankForm({ sideId, sideName, shiftId, tanks, hoses, products, productId, onClose, onSaved }) {
+export default function SwitchTankForm({ sideId, sideName, shiftId, tanks, hoses, products, productId, defaultTo, onClose, onSaved }) {
   const toast = useToast()
   const fuels = products.filter(p => p.tipo === 'combustivel' && tanks.some(t => t.side_id === sideId && t.product_id === p.id))
   const [pid, setPid] = useState(productId || fuels[0]?.id || '')
@@ -20,7 +20,10 @@ export default function SwitchTankForm({ sideId, sideName, shiftId, tanks, hoses
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
 
-  useEffect(() => { setTo(options.length === 1 ? String(options[0].id) : ''); setSobra(from ? String(from.lastro ?? 200) : '') }, [pid]) // eslint-disable-line
+  useEffect(() => {
+    const pre = defaultTo && options.some(t => t.id === Number(defaultTo)) ? String(defaultTo) : options.length === 1 ? String(options[0].id) : ''
+    setTo(pre); setSobra(from ? String(from.lastro ?? 200) : '')
+  }, [pid]) // eslint-disable-line
   useEffect(() => {
     setChk({}); setVals({})
     if (!shiftId) return
@@ -59,11 +62,21 @@ export default function SwitchTankForm({ sideId, sideName, shiftId, tanks, hoses
     <Modal title={from ? `Trocar tanque — ${sideName}` : `Ligar tanque — ${sideName}`} onClose={onClose}>
       <form className="stack" onSubmit={save}>
         {fuels.length === 0 ? <div className="note warn">Este lado ainda não tem tanques registados.</div> : <>
-          <Field label="Produto">
-            <Select value={pid} onChange={e => setPid(e.target.value)}>{fuels.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</Select>
-          </Field>
+          <div className="field">
+            <span>Que produto acabou?</span>
+            <div className="prod-pick" role="radiogroup" aria-label="Produto">
+              {fuels.map(p => (
+                <button type="button" key={p.id} role="radio" aria-checked={Number(pid) === p.id}
+                  className={`prod-btn ${Number(pid) === p.id ? 'on' : ''}`} style={{ '--c': p.cor }} onClick={() => setPid(p.id)}>
+                  <span className="dot" style={{ background: p.cor }} />{p.nome}
+                </button>
+              ))}
+            </div>
+          </div>
           {from && <div className="note">A trabalhar agora: <b>{from.nome}</b></div>}
-          {options.length === 0 ? <div className="note warn">Não há outro tanque de {products.find(p => p.id === Number(pid))?.nome} parado neste lado.</div> : (
+          {options.length === 0 ? <div className="note warn">Não há outro tanque de {products.find(p => p.id === Number(pid))?.nome} parado neste lado.</div> : options.length === 1 ? (
+            <div className="note ok">Vai começar a trabalhar: <b>{options[0].nome}</b> ({lt(options[0].nivel_actual)})</div>
+          ) : (
             <Field label="Tanque que vai começar a trabalhar">
               <Select required value={to} onChange={e => setTo(e.target.value)}>
                 <option value="">Escolher…</option>

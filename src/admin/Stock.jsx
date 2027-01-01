@@ -48,7 +48,8 @@ export default function Stock() {
               return (
                 <div key={side.id} className="stack" style={{ gap: 10 }}>
                   <div className="row"><h3>{side.nome}</h3><div className="spacer" />
-                    {ts.length > 0 && <Btn small variant="secondary" icon="tank" onClick={() => setModal({ troca: side })}>Trocar tanque</Btn>}</div>
+                    {ts.length > 0 && <Btn small variant="secondary" icon="tank" onClick={() => setModal({ troca: side })}>Trocar tanque</Btn>}
+                    {ts.length > 0 && <Btn small icon="check" onClick={() => setModal({ preparar: side })}>Preparar {side.nome}</Btn>}</div>
                   {ts.length === 0 ? <p className="muted">Sem tanques registados neste lado.</p> : (
                     <div className="grid2">
                       {ts.map(t => (
@@ -56,6 +57,7 @@ export default function Stock() {
                           <TankBar tank={t} product={prod[t.product_id]} />
                           <div className="row muted" style={{ fontSize: 13 }}>
                             {t.estado !== 'activo' && <Tag>Parado</Tag>}
+                            {t.estado !== 'activo' && t.activo && <Btn small variant="ghost" onClick={() => setModal({ troca: side, productId: t.product_id, to: t.id })}>Pôr a trabalhar</Btn>}
                             <span>Lastro {lt(t.lastro)} · mínimo {lt(t.nivel_minimo)}</span><div className="spacer" />
                             <Btn small variant="ghost" icon="edit" onClick={() => setModal({ tanque: t })}>Editar</Btn>
                           </div>
@@ -114,7 +116,9 @@ export default function Stock() {
         )}
       </div>
 
-      {modal?.troca && <SwitchTankForm sideId={modal.troca.id} sideName={modal.troca.nome} shiftId={open.find(o => o.side_id === modal.troca.id)?.id}
+      {modal?.preparar && <PrepareSideForm side={modal.preparar} tanks={tanks} hoses={hoses} products={products}
+        busy={open.some(o => o.side_id === modal.preparar.id)} onClose={close} onSaved={() => { close(); reload() }} />}
+      {modal?.troca && <SwitchTankForm productId={modal.productId} defaultTo={modal.to} sideId={modal.troca.id} sideName={modal.troca.nome} shiftId={open.find(o => o.side_id === modal.troca.id)?.id}
         tanks={tanks} hoses={hoses} products={products} onClose={close} onSaved={() => { close(); reload() }} />}
       {modal?.tanque !== undefined && <TankForm tank={modal.tanque} products={products} sides={sides} onClose={close} onSaved={reload} />}
       {modal === 'recepcao' && <DeliveryForm tanks={Object.values(tk).filter(t => t.activo)} onClose={close} onSaved={reload} />}
@@ -218,6 +222,13 @@ function Cycles({ cycles, sides, products }) {
         <tbody>{cycles.map(c => {
           const aberto = !c.terminado_em
           const perda = Number(c.perda || 0)
+          if (c.excluido) return (
+            <tr key={c.id} className="cycle-off">
+              <td><b>{c.tank_nome}</b><div style={{ fontSize: 12 }}>{sides[c.side_id]?.nome} · {products[c.product_id]?.nome}</div></td>
+              <td className="num">{dtt(c.iniciado_em)}</td><td className="num">{dtt(c.terminado_em)}</td>
+              <td colSpan={6}>{c.nota || 'Ciclo reiniciado'} — não conta para as perdas</td>
+            </tr>
+          )
           return (
             <tr key={c.id}>
               <td><b>{c.tank_nome}</b><div className="muted" style={{ fontSize: 12 }}>{sides[c.side_id]?.nome} · {products[c.product_id]?.nome}</div></td>
@@ -234,5 +245,71 @@ function Cycles({ cycles, sides, products }) {
         })}</tbody>
       </table></div>
     </section>
+  )
+}
+
+// Preparar o lado: níveis dos tanques, tanque a trabalhar e contadores numa só folha
+function PrepareSideForm({ side, tanks, hoses, products, busy, onClose, onSaved }) {
+  const ts = tanks.filter(t => t.side_id === side.id && t.activo)
+  const hs = hoses.filter(h => h.side_id === side.id && h.activo)
+  const prods = products.filter(p => ts.some(t => t.product_id === p.id))
+  const [niveis, setNiveis] = useState({})
+  const [activos, setActivos] = useState(() => Object.fromEntries(prods.map(p => [p.id, ts.find(t => t.product_id === p.id && t.estado === 'activo')?.id || ''])))
+  const [conts, setConts] = useState(() => Object.fromEntries(hs.map(h => [h.id, String(h.leitura_actual)])))
+  async function save() {
+    const levels = [], counters = [], active = []
+    for (const t of ts) {
+      if (niveis[t.id] == null || niveis[t.id] === '') continue
+      const v = parseNum(niveis[t.id])
+      if (v == null || v < 0) throw new Error(`Nível inválido no ${t.nome}.`)
+      levels.push({ tank_id: t.id, nivel: v })
+    }
+    for (const h of hs) {
+      const v = parseNum(conts[h.id])
+      if (v == null || v < 0) throw new Error(`Contador inválido em ${h.codigo}.`)
+      if (v !== Number(h.leitura_actual)) counters.push({ id: h.id, leitura: v })
+    }
+    for (const p of prods) {
+      if (!activos[p.id]) throw new Error(`Escolhe o tanque de ${p.nome} que está a trabalhar.`)
+      active.push({ product_id: p.id, tank_id: Number(activos[p.id]) })
+    }
+    await q(supabase.rpc('prepare_side', { p_side_id: side.id, p_levels: levels, p_counters: counters, p_active: active }))
+    onSaved()
+    return `${side.nome} preparado`
+  }
+  const bombas = [...new Set(hs.map(h => h.bomba))]
+  return (
+    <FormModal wide title={`Preparar ${side.nome}`} onClose={onClose} onSubmit={save} submitLabel={`Guardar e preparar ${side.nome}`}>
+      {busy && <div className="note err">Há um turno aberto neste lado. Fecha-o antes de preparar.</div>}
+      <p className="muted">Faz isto antes do primeiro turno, ou sempre que quiseres começar a contagem do zero. Os níveis ficam registados como medições e o controlo de perdas recomeça a partir daqui.</p>
+      <h3>1. Tanques: nível na vareta e qual está a trabalhar</h3>
+      {prods.map(p => (
+        <div key={p.id} className="panel">
+          <div className="panel-head"><span className="dot" style={{ background: p.cor }} /><b>{p.nome}</b></div>
+          <div className="table-wrap"><table className="t prep-table"><tbody>
+            {ts.filter(t => t.product_id === p.id).map(t => (
+              <tr key={t.id}>
+                <td><b>{t.nome}</b><div className="muted" style={{ fontSize: 12 }}>Sistema: {lt(t.nivel_actual)}</div></td>
+                <td><Input inputMode="decimal" placeholder="Litros na vareta" aria-label={`Nível ${t.nome}`} value={niveis[t.id] ?? ''} onChange={e => setNiveis(x => ({ ...x, [t.id]: e.target.value }))} /></td>
+                <td><label className="check"><input type="radio" name={`activo-${p.id}`} checked={String(activos[p.id]) === String(t.id)} onChange={() => setActivos(x => ({ ...x, [p.id]: t.id }))} />A trabalhar</label></td>
+              </tr>
+            ))}
+          </tbody></table></div>
+        </div>
+      ))}
+      <h3>2. Contadores das mangueiras (o número que a bomba mostra agora)</h3>
+      {bombas.map(b => (
+        <div key={b} className="stack" style={{ gap: 6 }}>
+          <b>{b}</b>
+          <div className="grid2">
+            {hs.filter(h => h.bomba === b).map(h => (
+              <Field key={h.id} label={`${h.codigo} — ${products.find(p => p.id === h.product_id)?.nome || ''}`}>
+                <Input inputMode="decimal" value={conts[h.id]} onChange={e => setConts(x => ({ ...x, [h.id]: e.target.value }))} />
+              </Field>
+            ))}
+          </div>
+        </div>
+      ))}
+    </FormModal>
   )
 }

@@ -38,7 +38,7 @@ function Company() {
   }
   return (
     <form className="panel panel-body stack" style={{ maxWidth: 640 }} onSubmit={save}>
-      <p className="muted">Aparecem no cabeçalho das faturas e extratos.</p>
+      <p className="muted">Aparecem no cabeçalho dos resumos de consumo e extratos.</p>
       <Field label="Nome da empresa"><Input value={v.empresa || ''} onChange={set('empresa')} /></Field>
       <div className="grid2">
         <Field label="NUIT"><Input value={v.nuit || ''} onChange={set('nuit')} /></Field>
@@ -47,7 +47,7 @@ function Company() {
       <Field label="Morada"><Input value={v.endereco || ''} onChange={set('endereco')} /></Field>
       <Field label="Email"><Input value={v.email || ''} onChange={set('email')} /></Field>
       <Field label="Dados bancários para pagamento" hint="Uma conta por linha (banco, nº de conta, NIB)"><Textarea value={v.dados_bancarios || ''} onChange={set('dados_bancarios')} /></Field>
-      <Field label="Rodapé das faturas"><Input value={v.rodape || ''} onChange={set('rodape')} /></Field>
+      <Field label="Rodapé dos resumos e extratos"><Input value={v.rodape || ''} onChange={set('rodape')} /></Field>
       <div><button className="btn" disabled={!f}>Guardar</button></div>
     </form>
   )

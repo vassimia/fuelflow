@@ -238,3 +238,12 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .photo-btn:hover { background: var(--blue-soft); }
 .photo-btn.big { padding: 6px 10px; font-size: 14px; }
 .nophoto { color: var(--muted); font-size: 12px; }
+
+/* ---------- Escolha de produto (troca de tanque) ---------- */
+.prod-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.prod-btn { min-height: 56px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); font-weight: 700; font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.prod-btn.on { border-color: var(--c, var(--blue)); background: var(--blue-soft); }
+.prep-table td { vertical-align: middle; }
+.prep-table .input { max-width: 160px; }
+.cycle-off td { color: var(--muted); }
+.tank-warn { display: flex; gap: 10px; align-items: flex-start; }
