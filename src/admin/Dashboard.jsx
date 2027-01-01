@@ -2,10 +2,12 @@ import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
 import { getProducts, getTanks, getProfiles, getSides, byId, ICONE_AREA, TIPOS_AREA } from '../lib/refs.js'
 import { mt, lt, n0, dt, hm, duration, addDays, today, monthStart, toISODate , dayStart, dayEnd } from '../lib/format.js'
+import { diasDesdeCopia } from '../lib/backup.js'
 import { PageHead, Loading, ErrorNote, Empty, Btn, Icon } from '../components/ui.jsx'
 import TankBar from '../components/TankBar.jsx'
 
 export default function Dashboard({ go }) {
+  const copiaDias = diasDesdeCopia()
   const { data, loading, error, reload } = useData(async () => {
     const since = addDays(today(), -6)
     const [products, tanks, profiles, balances, openShifts, recent, monthShifts, sides] = await Promise.all([
@@ -59,6 +61,9 @@ export default function Dashboard({ go }) {
         <div><div className={`v ${difMes < 0 ? 'neg' : ''}`}>{mt(difMes)}</div><div className="l">Diferenças de caixa este mês</div></div>
       </div>
 
+      {(copiaDias == null || copiaDias >= 7) && (
+        <div className="note warn tank-warn"><Icon name="download" /><div style={{ flex: 1 }}><b>{copiaDias == null ? 'Ainda não fizeste uma cópia de segurança.' : `A última cópia de segurança foi há ${copiaDias} dias.`}</b> Descarrega uma cópia dos dados pelo menos uma vez por semana.</div><Btn small onClick={() => go('config/copia')}>Fazer cópia</Btn></div>
+      )}
       {lowTanks.length > 0 && (
         <div className="note warn tank-warn"><Icon name="alert" /><div><b>Abaixo do nível mínimo:</b> {lowTanks.map(t => `${t.nome} (${lt(t.nivel_actual)})`).join(', ')}</div></div>
       )}

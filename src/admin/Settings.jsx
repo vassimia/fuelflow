@@ -3,9 +3,10 @@ import { supabase, signupClient, q, traduzErro } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
 import { getProducts, getTanks, getHoses, getProfiles, getSettings, getSides, getServiceTypes, TIPOS_AREA, byId } from '../lib/refs.js'
 import { mt, n2, dtt, parseNum, TIPOS_PRODUTO } from '../lib/format.js'
+import { descarregarCopia, ultimaCopia, TABELAS } from '../lib/backup.js'
 import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input, Select, Textarea, FormModal, Tag, Meter, useAction, confirmar } from '../components/ui.jsx'
 
-const TABS = [['empresa', 'Empresa'], ['produtos', 'Produtos e preços'], ['mangueiras', 'Bombas e mangueiras'], ['areas', 'Áreas e serviços'], ['utilizadores', 'Utilizadores'], ['conta', 'A minha conta']]
+const TABS = [['empresa', 'Empresa'], ['produtos', 'Produtos e preços'], ['mangueiras', 'Bombas e mangueiras'], ['areas', 'Áreas e serviços'], ['utilizadores', 'Utilizadores'], ['copia', 'Cópia de segurança'], ['conta', 'A minha conta']]
 
 export default function Settings({ profile, tab = 'empresa', go }) {
   const current = TABS.some(([k]) => k === tab) ? tab : 'empresa'
@@ -18,6 +19,7 @@ export default function Settings({ profile, tab = 'empresa', go }) {
       {current === 'mangueiras' && <Hoses />}
       {current === 'utilizadores' && <Users profile={profile} />}
       {current === 'areas' && <AreasServices />}
+      {current === 'copia' && <Backup />}
       {current === 'conta' && <MyAccount profile={profile} />}
     </div>
   )
@@ -468,5 +470,40 @@ function MyAccount({ profile }) {
       <Field label="Repetir nova senha"><Input type="password" required minLength={6} value={pw.b} onChange={e => setPw(x => ({ ...x, b: e.target.value }))} autoComplete="new-password" /></Field>
       <div><button className="btn">Mudar a minha senha</button></div>
     </form>
+  )
+}
+
+// ---------------------------------------------------------------- Cópia de segurança
+function Backup() {
+  const act = useAction()
+  const [prog, setProg] = useState(null)
+  const [ultima, setUltima] = useState(ultimaCopia())
+  async function descarregar() {
+    setProg({ feitas: 0, total: TABELAS.length, nome: '' })
+    const settings = await getSettings().catch(() => null)
+    await act(async () => {
+      const n = await descarregarCopia(settings?.empresa, (feitas, total, nome) => setProg({ feitas, total, nome }))
+      return n
+    }, 'Cópia de segurança descarregada')
+    setProg(null); setUltima(ultimaCopia())
+  }
+  const pct = prog ? Math.round((prog.feitas / prog.total) * 100) : 0
+  return (
+    <div className="stack" style={{ maxWidth: 720 }}>
+      <section className="panel panel-body stack">
+        <h2>Descarregar todos os dados</h2>
+        <p className="muted">Cria um ficheiro Excel com tudo o que está no FuelFlow: clientes, lançamentos, pagamentos, resumos, turnos, leituras, tanques, recepções, produtos, preços e utilizadores. Cada tipo de dado fica numa folha.</p>
+        <p className="muted">O plano gratuito do Supabase não guarda cópias que possas recuperar. Faz esta cópia <b>pelo menos uma vez por semana</b> e guarda o ficheiro fora deste computador (Google Drive, email, pen).</p>
+        {prog ? (
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="tank-bar" style={{ height: 14 }}><i style={{ width: pct + '%', background: 'var(--blue)' }} /></div>
+            <span className="muted">{prog.feitas < prog.total ? `A ler ${prog.nome}… (${prog.feitas + 1} de ${prog.total})` : 'A criar o ficheiro…'}</span>
+          </div>
+        ) : (
+          <div><Btn icon="download" onClick={descarregar}>Descarregar cópia completa (Excel)</Btn></div>
+        )}
+        <div className={`note ${ultima ? 'ok' : 'warn'}`}>{ultima ? <>Última cópia feita neste computador: <b>{dtt(ultima)}</b></> : 'Ainda não foi feita nenhuma cópia neste computador.'}</div>
+      </section>
+    </div>
   )
 }
