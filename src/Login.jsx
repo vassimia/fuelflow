@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, q, traduzErro } from './lib/supabase.js'
 import { Field, Input, Icon } from './components/ui.jsx'
-import { TIPOS_AREA } from './lib/refs.js'
+import { TIPOS_AREA, ICONE_AREA } from './lib/refs.js'
 
 const AREA_KEY = 'ff-area'
 export function getChosenArea() { try { return Number(localStorage.getItem(AREA_KEY)) || null } catch { return null } }
@@ -65,23 +65,21 @@ export default function Login() {
   }
 
   const first = hasUsers === false
+  const escolhendo = !first && hasUsers !== null && area === undefined && (areas || []).length > 0
   return (
     <div className="login">
-      <div className="login-art">
-        <div className="brand" style={{ padding: 0 }}>
+      <div className="login-top">
+        <div className="brand">
           <div className="brand-mark"><i /></div>
           <div><b>FuelFlow</b><small>Gestão da bomba</small></div>
         </div>
-        <div>
-          <h1>Turnos, crédito e stock num só sítio.</h1>
-          <p>Cada turno começa com os contadores do fecho anterior, cada lançamento a crédito fica no extrato do cliente, cada litro sai do tanque certo.</p>
-        </div>
-        <small style={{ color: '#7D8B99' }}>Estação de Serviço Quelimane</small>
+        <small className="station">Estação de Serviço<br />Quelimane</small>
       </div>
-      <div className="login-form">
-        {hasUsers === null ? <p className="muted">A ligar…</p> : first ? (
+
+      <div className={`login-card ${escolhendo ? '' : 'narrow'}`}>
+        {hasUsers === null ? <p className="muted center">A ligar…</p> : first ? (
           <form className="stack" onSubmit={criarAdmin}>
-            <div><h2>Criar conta de administrador</h2><p className="muted" style={{ marginTop: 4 }}>Ainda não há utilizadores. Esta primeira conta fica com acesso total.</p></div>
+            <div><h2>Criar conta de administrador</h2><p className="lead">Ainda não há utilizadores. Esta primeira conta fica com acesso total.</p></div>
             <Field label="O teu nome"><Input required value={form.nome} onChange={set('nome')} autoComplete="name" /></Field>
             <Field label="Email"><Input required type="email" value={form.user} onChange={set('user')} autoComplete="email" /></Field>
             <Field label="Senha" hint="Pelo menos 6 caracteres"><Input required type="password" minLength={6} value={form.password} onChange={set('password')} autoComplete="new-password" /></Field>
@@ -89,25 +87,30 @@ export default function Login() {
             {err && <div className="note err">{err}</div>}
             <button className="btn big" disabled={busy}>{busy ? 'A criar…' : 'Criar conta e entrar'}</button>
           </form>
-        ) : area === undefined && (areas || []).length > 0 ? (
-          <div className="stack" style={{ width: '100%', maxWidth: 420 }}>
-            <div><h2>Onde vais trabalhar?</h2><p className="muted" style={{ marginTop: 4 }}>Escolhe a área e depois entra com o teu utilizador.</p></div>
+        ) : escolhendo ? (
+          <div>
+            <h2>Onde vais trabalhar?</h2>
+            <p className="lead">Toca na tua área. Depois entras com o teu utilizador.</p>
             <div className="area-grid">
               {areas.map(a => (
                 <button type="button" key={a.id} className={`area-btn ${lembrada === a.id ? 'last' : ''}`} onClick={() => escolher(a.id)}>
+                  {lembrada === a.id && <span className="last-used">Última</span>}
+                  <span className="area-ico"><Icon name={ICONE_AREA[a.tipo] || 'pump'} size={20} /></span>
                   <b>{a.nome}</b>
-                  <span className={a.ocupado ? 'neg' : 'pos'}>{a.ocupado ? 'Ocupado' : 'Livre'}</span>
-                  <small>{TIPOS_AREA[a.tipo]}{lembrada === a.id ? ' · última usada' : ''}</small>
+                  <span className={`state ${a.ocupado ? 'neg' : 'pos'}`}><i />{a.ocupado ? 'Ocupado' : 'Livre'}</span>
                 </button>
               ))}
             </div>
-            <button type="button" className="btn ghost" onClick={() => { setArea(null); saveArea(null) }}><Icon name="settings" />Administração</button>
+            <div className="login-switch" style={{ marginTop: 16 }}>
+              <button type="button" className="btn ghost" onClick={() => { setArea(null); saveArea(null) }}><Icon name="settings" />Entrar na administração</button>
+            </div>
           </div>
         ) : (
           <form className="stack" onSubmit={entrar}>
             {area !== undefined && (areas || []).length > 0 && (
-              <div className="row between area-chosen">
-                <span>{areaSel ? <>Área: <b>{areaSel.nome}</b></> : <b>Administração</b>}</span>
+              <div className="area-chosen">
+                <span className="area-ico"><Icon name={areaSel ? (ICONE_AREA[areaSel.tipo] || 'pump') : 'settings'} size={20} /></span>
+                <div style={{ flex: 1, lineHeight: 1.2 }}><small className="muted">{areaSel ? TIPOS_AREA[areaSel.tipo] : 'Painel de gestão'}</small><b style={{ display: 'block', fontSize: 17 }}>{areaSel ? areaSel.nome : 'Administração'}</b></div>
                 <button type="button" className="btn ghost small" onClick={() => setArea(undefined)}>Mudar</button>
               </div>
             )}
@@ -116,10 +119,11 @@ export default function Login() {
             <Field label="Senha"><Input required type="password" value={form.password} onChange={set('password')} autoComplete="current-password" /></Field>
             {err && <div className="note err">{err}</div>}
             <button className="btn big" disabled={busy}>{busy ? 'A entrar…' : 'Entrar'}</button>
-            <p className="muted" style={{ fontSize: 13 }}>Esqueceste a senha? Pede ao administrador para definir uma nova.</p>
+            <p className="muted center" style={{ fontSize: 13 }}>Esqueceste a senha? Pede ao administrador para definir uma nova.</p>
           </form>
         )}
       </div>
+      <div className="login-foot">FuelFlow · Estação de Serviço Quelimane, Lda.</div>
     </div>
   )
 }

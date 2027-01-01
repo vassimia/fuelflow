@@ -48,14 +48,14 @@ export default function ShiftDetail({ id, go }) {
   return (
     <div className="stack" style={{ gap: 18 }}>
       <div>
-        <Btn variant="ghost" icon="back" onClick={() => go('turnos')}>Turnos</Btn>
-        <div className="page-head" style={{ marginTop: 6 }}>
+        <Btn variant="ghost" icon="back" className="back-link" onClick={() => go('turnos')}>Turnos</Btn>
+        <div className="page-head" style={{ marginBottom: shift.notas || aberto ? 14 : 0 }}>
           <div>
             <div className="row"><h1>{lado} · Turno #{shift.id}</h1><EstadoTag estado={shift.estado} /></div>
             <p>{operador} · {dtt(shift.aberto_em)}{shift.fechado_em ? ` até ${dtt(shift.fechado_em)}` : ' (em curso)'} · {duration(shift.aberto_em, shift.fechado_em)}</p>
           </div>
           <div className="spacer" />
-          <div className="row">
+          <div className="actions">
             <Btn variant="secondary" icon="print" onClick={imprimir}>Imprimir</Btn>
             <Btn variant="secondary" icon="edit" onClick={guardarNotas}>Notas</Btn>
             {aberto && <Btn onClick={fechar}>Fechar turno</Btn>}
@@ -68,98 +68,97 @@ export default function ShiftDetail({ id, go }) {
         {aberto && <div className="note warn" style={{ marginTop: 8 }}>Turno em curso: os valores abaixo são provisórios. O operador fecha o turno no telemóvel, ou podes fechá-lo aqui.</div>}
       </div>
 
-      {services.length > 0 && (
-        <section className="panel">
-          <div className="panel-head"><h2>{tipo === 'loja' ? 'Vendas da loja' : 'Serviços'}</h2><div className="spacer" /><b className="num">{services.length} · {mt(services.reduce((a, x) => a + Number(x.valor), 0))}</b></div>
-          <div className="table-wrap"><table className="t">
-            <thead><tr><th>Hora</th><th>{tipo === 'loja' ? 'Descrição' : 'Serviço'}</th>{tipo !== 'loja' && <><th>Matrícula</th><th>Feito por</th></>}<th className="right">Valor</th><th /></tr></thead>
-            <tbody>{services.map(x => (
-              <tr key={x.id}>
-                <td className="num">{hm(x.created_at)}</td><td>{x.descricao}{Number(x.quantidade) !== 1 ? ` × ${n2(x.quantidade)}` : ''}</td>
-                {tipo !== 'loja' && <><td><b>{x.matricula}</b></td><td>{x.feito_por}</td></>}
-                <td className="right num"><b>{mt(x.valor)}</b></td>
-                <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar('area_services', x, 'este registo')}>✕</button></td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        </section>
-      )}
-
-      {tipo === 'combustivel' && <section className="panel">
-        <div className="panel-head"><h2>Leituras das mangueiras</h2><div className="spacer" /><span className="num muted">{lt(litros)} no total</span></div>
-        <ShiftReadings readings={readings} hoses={hoses} products={products} />
-        {aberto && (
-          <div className="panel-body row">
-            {readings.map(r => <Btn key={r.id} small variant="secondary" icon="edit" onClick={() => editarFinal(r)}>Final {hoses[r.hose_id]?.codigo}</Btn>)}
-          </div>
-        )}
-      </section>}
-
-      {data.switches.length > 0 && (
-        <section className="panel">
-          <div className="panel-head"><h2>Trocas de tanque neste turno</h2></div>
-          <div className="table-wrap"><table className="t">
-            <thead><tr><th>Hora</th><th>Produto</th><th>Parou</th><th>Começou</th><th className="right">Saíram do que parou</th><th className="right">Sobra (vareta)</th><th>Contadores na troca</th></tr></thead>
-            <tbody>{data.switches.map(sw => (
-              <tr key={sw.id}>
-                <td className="num">{hm(sw.feito_em)}</td><td>{products[sw.product_id]?.nome}</td>
-                <td>{data.tanks[sw.tank_from]?.nome || '—'}</td><td><b>{data.tanks[sw.tank_to]?.nome}</b></td>
-                <td className="right num">{lt(sw.litros_seg)}</td><td className="right num">{sw.sobra != null ? lt(sw.sobra) : '—'}</td>
-                <td className="muted" style={{ fontSize: 13 }}>{(sw.switch_readings || []).map(r => `${hoses[r.hose_id]?.codigo}: ${n2(r.leitura)}`).join(' · ')}{sw.notas ? ` — ${sw.notas}` : ''}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        </section>
-      )}
-
-      <div className="grid2" style={{ alignItems: 'start' }}>
-        {(tipo === 'combustivel' || credit.length > 0) && <section className="panel">
-          <div className="panel-head"><h2>Lançamentos a crédito</h2><div className="spacer" /><b className="num">{mt(credit.reduce((a, c) => a + Number(c.total), 0))}</b></div>
-          {credit.length === 0 ? <div className="panel-body muted">Nenhum lançamento neste turno.</div> : (
-            <div className="table-wrap"><table className="t"><tbody>
-              {credit.map(c => (
-                <tr key={c.id}>
-                  <td><b className="click" onClick={() => go('clientes/' + c.client_id)} style={{ cursor: 'pointer' }}>{clients[c.client_id]?.nome}</b>
-                    <div className="muted" style={{ fontSize: 13 }}>{[c.requisicao && 'Req. ' + c.requisicao, c.matricula, c.motorista].filter(Boolean).join(' · ')}</div>
-                    <div style={{ marginTop: 4 }}>{c.foto_path ? <PhotoButton path={c.foto_path} small={false} /> : <span className="nophoto">sem foto</span>}</div></td>
-                  <td className="num">{n2(c.quantidade)} {products[c.product_id]?.unidade} {products[c.product_id]?.nome}</td>
-                  <td className="right num"><b>{mt(c.total)}</b></td>
-                  <td style={{ width: 40 }}>{!c.invoice_id && <button className="x" aria-label="Apagar" onClick={() => apagar('credit_sales', c, 'este lançamento')}>✕</button>}</td>
+      <div className="detail">
+        <div className="stack">
+        {services.length > 0 && (
+          <section className="panel">
+            <div className="panel-head"><h2>{tipo === 'loja' ? 'Vendas da loja' : 'Serviços'}</h2><div className="spacer" /><b className="num">{services.length} · {mt(services.reduce((a, x) => a + Number(x.valor), 0))}</b></div>
+            <div className="table-wrap"><table className="t">
+              <thead><tr><th>Hora</th><th>{tipo === 'loja' ? 'Descrição' : 'Serviço'}</th>{tipo !== 'loja' && <><th>Matrícula</th><th>Feito por</th></>}<th className="right">Valor</th><th /></tr></thead>
+              <tbody>{services.map(x => (
+                <tr key={x.id}>
+                  <td className="num">{hm(x.created_at)}</td><td>{x.descricao}{Number(x.quantidade) !== 1 ? ` × ${n2(x.quantidade)}` : ''}</td>
+                  {tipo !== 'loja' && <><td><b>{x.matricula}</b></td><td>{x.feito_por}</td></>}
+                  <td className="right num"><b>{mt(x.valor)}</b></td>
+                  <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar('area_services', x, 'este registo')}>✕</button></td>
                 </tr>
-              ))}
-            </tbody></table></div>
+              ))}</tbody>
+            </table></div>
+          </section>
+        )}
+
+        {tipo === 'combustivel' && <section className="panel">
+          <div className="panel-head"><h2>Leituras das mangueiras</h2><div className="spacer" /><span className="num muted">{lt(litros)} no total</span></div>
+          <ShiftReadings readings={readings} hoses={hoses} products={products} />
+          {aberto && (
+            <div className="panel-body row">
+              {readings.map(r => <Btn key={r.id} small variant="secondary" icon="edit" onClick={() => editarFinal(r)}>Final {hoses[r.hose_id]?.codigo}</Btn>)}
+            </div>
           )}
         </section>}
 
-        <section className="panel">
-          <div className="panel-head"><h2>Fecho de caixa</h2></div>
-          <div className="panel-body stack">
-            <ShiftTotals totals={totals} tipo={tipo} />
-          </div>
-        </section>
-      </div>
-
-      <div className="grid2" style={{ alignItems: 'start' }}>
-        <section className="panel">
-          <div className="panel-head"><h2>Valores entregues</h2></div>
-          <div className="panel-body"><CashList cash={cash} onDelete={(c) => apagar('cash_entries', c, 'este valor')} /></div>
-        </section>
-        {(tipo === 'combustivel' || other.length > 0) && <section className="panel">
-          <div className="panel-head"><h2>Outras vendas</h2></div>
-          <div className="panel-body">
-            {other.length === 0 ? <p className="muted">Nenhuma.</p> : (
-              <table className="t"><tbody>
-                {other.map(o => (
-                  <tr key={o.id}>
-                    <td>{n2(o.quantidade)} × {products[o.product_id]?.nome}</td>
-                    <td className="right num"><b>{mt(o.total)}</b></td>
-                    <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar('other_sales', o, 'esta venda')}>✕</button></td>
+        {data.switches.length > 0 && (
+          <section className="panel">
+            <div className="panel-head"><h2>Trocas de tanque neste turno</h2></div>
+            <div className="table-wrap"><table className="t">
+              <thead><tr><th>Hora</th><th>Produto</th><th>Parou</th><th>Começou</th><th className="right">Saíram do que parou</th><th className="right">Sobra (vareta)</th><th>Contadores na troca</th></tr></thead>
+              <tbody>{data.switches.map(sw => (
+                <tr key={sw.id}>
+                  <td className="num">{hm(sw.feito_em)}</td><td>{products[sw.product_id]?.nome}</td>
+                  <td>{data.tanks[sw.tank_from]?.nome || '—'}</td><td><b>{data.tanks[sw.tank_to]?.nome}</b></td>
+                  <td className="right num">{lt(sw.litros_seg)}</td><td className="right num">{sw.sobra != null ? lt(sw.sobra) : '—'}</td>
+                  <td className="muted" style={{ fontSize: 13 }}>{(sw.switch_readings || []).map(r => `${hoses[r.hose_id]?.codigo}: ${n2(r.leitura)}`).join(' · ')}{sw.notas ? ` — ${sw.notas}` : ''}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          </section>
+        )}
+          {(tipo === 'combustivel' || credit.length > 0) && <section className="panel">
+            <div className="panel-head"><h2>Lançamentos a crédito</h2><div className="spacer" /><b className="num">{mt(credit.reduce((a, c) => a + Number(c.total), 0))}</b></div>
+            {credit.length === 0 ? <div className="panel-body muted">Nenhum lançamento neste turno.</div> : (
+              <div className="table-wrap"><table className="t"><tbody>
+                {credit.map(c => (
+                  <tr key={c.id}>
+                    <td><b className="click" onClick={() => go('clientes/' + c.client_id)} style={{ cursor: 'pointer' }}>{clients[c.client_id]?.nome}</b>
+                      <div className="muted" style={{ fontSize: 13 }}>{[c.requisicao && 'Req. ' + c.requisicao, c.matricula, c.motorista].filter(Boolean).join(' · ')}</div>
+                      <div style={{ marginTop: 4 }}>{c.foto_path ? <PhotoButton path={c.foto_path} small={false} /> : <span className="nophoto">sem foto</span>}</div></td>
+                    <td className="num">{n2(c.quantidade)} {products[c.product_id]?.unidade} {products[c.product_id]?.nome}</td>
+                    <td className="right num"><b>{mt(c.total)}</b></td>
+                    <td style={{ width: 40 }}>{!c.invoice_id && <button className="x" aria-label="Apagar" onClick={() => apagar('credit_sales', c, 'este lançamento')}>✕</button>}</td>
                   </tr>
                 ))}
-              </tbody></table>
+              </tbody></table></div>
             )}
-          </div>
-        </section>}
+          </section>}
+          {(tipo === 'combustivel' || other.length > 0) && <section className="panel">
+            <div className="panel-head"><h2>Outras vendas</h2></div>
+            <div className="panel-body">
+              {other.length === 0 ? <p className="muted">Nenhuma.</p> : (
+                <table className="t"><tbody>
+                  {other.map(o => (
+                    <tr key={o.id}>
+                      <td>{n2(o.quantidade)} × {products[o.product_id]?.nome}</td>
+                      <td className="right num"><b>{mt(o.total)}</b></td>
+                      <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar('other_sales', o, 'esta venda')}>✕</button></td>
+                    </tr>
+                  ))}
+                </tbody></table>
+              )}
+            </div>
+          </section>}
+        </div>
+        <aside className="detail-aside stack">
+          <section className="panel">
+            <div className="panel-head"><h2>Fecho de caixa</h2></div>
+            <div className="panel-body stack">
+              <ShiftTotals totals={totals} tipo={tipo} />
+            </div>
+          </section>
+          <section className="panel">
+            <div className="panel-head"><h2>Valores entregues</h2></div>
+            <div className="panel-body"><CashList cash={cash} onDelete={(c) => apagar('cash_entries', c, 'este valor')} /></div>
+          </section>
+        </aside>
       </div>
     </div>
   )

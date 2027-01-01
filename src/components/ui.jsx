@@ -26,6 +26,8 @@ const PATHS = {
   camera: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   back: 'M15 18l-6-6 6-6',
   drop: 'M12 2.7 5.6 9.1a9 9 0 1 0 12.8 0z',
+  shop: 'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0',
+  tyre: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v6M12 16v6M2 12h6M16 12h6',
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
 }
 export function Icon({ name, size = 18 }) {
@@ -81,7 +83,7 @@ export function PageHead({ title, sub, children }) {
     <div className="page-head">
       <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
       <div className="spacer" />
-      {children}
+      {children && <div className="actions">{children}</div>}
     </div>
   )
 }

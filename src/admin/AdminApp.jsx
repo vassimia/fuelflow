@@ -52,7 +52,8 @@ export default function AdminApp({ profile, onLogout, onOperatorMode }) {
     <div className="shell">
       <div className="topbar">
         <button onClick={() => setOpen(true)} aria-label="Abrir menu"><Icon name="menu" size={22} /></button>
-        <b style={{ fontFamily: 'var(--font-cond)', fontSize: 18 }}>FuelFlow</b>
+        <div className="brand-mark"><i /></div>
+        <b style={{ fontFamily: 'var(--font-cond)', fontSize: 19 }}>FuelFlow</b>
       </div>
       {open && <div className="backdrop" onClick={() => setOpen(false)} />}
       <aside className={`side ${open ? 'open' : ''}`}>
@@ -66,12 +67,12 @@ export default function AdminApp({ profile, onLogout, onOperatorMode }) {
               <Icon name={n.icon} />{n.label}
             </button>)}
         <div className="side-foot stack" style={{ gap: 6 }}>
-          <div><b style={{ color: '#fff' }}>{profile.nome}</b><div style={{ color: '#93A1AF' }}>Administrador</div></div>
+          <div className="who"><span className="avatar">{(profile.nome || '?').trim().charAt(0).toUpperCase()}</span><div><b style={{ color: '#fff' }}>{profile.nome}</b><div style={{ color: '#93A1AF' }}>Administrador</div></div></div>
           <button className="nav-item" onClick={onOperatorMode}><Icon name="pump" />Abrir modo operador</button>
           <button className="nav-item" onClick={onLogout}><Icon name="logout" />Sair</button>
         </div>
       </aside>
-      <main className="main">{page}</main>
+      <main className="main"><div className="page">{page}</div></main>
     </div>
   )
 }

@@ -66,14 +66,18 @@ export default function ClientDetail({ id, go }) {
   return (
     <div className="stack" style={{ gap: 18 }}>
       <div>
-        <Btn variant="ghost" icon="back" onClick={() => go('clientes')}>Clientes</Btn>
-        <div className="page-head" style={{ marginTop: 6 }}>
+        <Btn variant="ghost" icon="back" className="back-link" onClick={() => go('clientes')}>Clientes</Btn>
+        <div className="page-head" style={{ marginBottom: 0 }}>
           <div>
             <div className="row"><h1>{client.nome}</h1>{!client.activo && <Tag>Inactivo</Tag>}</div>
             <p>{[client.nuit && 'NUIT ' + client.nuit, client.contacto, client.endereco].filter(Boolean).join(' · ') || 'Sem dados de contacto'}</p>
           </div>
-          <div className="spacer" />
-          <Btn variant="secondary" icon="edit" onClick={() => setModal('editar')}>Editar</Btn>
+          <div className="actions">
+            <Btn icon="plus" onClick={() => setModal('venda')}>Novo lançamento</Btn>
+            <Btn icon="payment" onClick={() => setModal('pagamento')}>Registar pagamento</Btn>
+            <Btn variant="secondary" icon="invoice" onClick={() => setModal('fatura')}>Emitir resumo</Btn>
+            <Btn variant="secondary" icon="edit" onClick={() => setModal('editar')}>Editar</Btn>
+          </div>
         </div>
       </div>
 
@@ -82,12 +86,6 @@ export default function ClientDetail({ id, go }) {
         <div><div className="v">{Number(client.limite_credito) ? mt(client.limite_credito) : '—'}</div><div className="l">Limite de crédito</div></div>
         <div><div className="v">{dt(bal.ultimo_lancamento)}</div><div className="l">Último abastecimento</div></div>
         <div><div className="v">{dt(bal.ultimo_pagamento)}</div><div className="l">Último pagamento</div></div>
-      </div>
-
-      <div className="row">
-        <Btn icon="plus" onClick={() => setModal('venda')}>Novo lançamento</Btn>
-        <Btn icon="payment" onClick={() => setModal('pagamento')}>Registar pagamento</Btn>
-        <Btn variant="secondary" icon="invoice" onClick={() => setModal('fatura')}>Emitir resumo de consumo</Btn>
       </div>
 
       <div>

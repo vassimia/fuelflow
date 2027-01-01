@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, byId } from '../lib/refs.js'
+import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, ICONE_AREA, byId } from '../lib/refs.js'
 import SwitchTankForm from '../components/SwitchTank.jsx'
 import { getChosenArea } from '../Login.jsx'
 import { PhotoInput, PhotoButton, AddPhotoButton, uploadRequisicao } from '../components/Photo.jsx'
@@ -23,13 +23,16 @@ export default function OperatorApp({ profile, onLogout, onAdminMode }) {
 
   return (
     <div className="op">
-      <header className="op-head">
+      <header className="op-head"><div className="op-head-in">
         <div className="brand-mark"><i /></div>
-        <div style={{ lineHeight: 1.2 }}><b>{profile.nome}</b><div style={{ fontSize: 12, color: '#A9B6C3' }}>{data?.open ? `${data.sides[data.open.side_id]?.nome || ''} · Turno #${data.open.id} desde ${hm(data.open.aberto_em)}` : 'Sem turno aberto'}</div></div>
+        <div className="title">
+          <b>{data?.open ? (data.sides[data.open.side_id]?.nome || 'Turno') : profile.nome}</b>
+          <small>{data?.open ? `${profile.nome} · Turno #${data.open.id} desde ${hm(data.open.aberto_em)}` : 'Sem turno aberto'}</small>
+        </div>
         <div className="spacer" />
-        {onAdminMode && <button className="btn small secondary" onClick={onAdminMode}>Admin</button>}
-        <button className="btn small ghost" style={{ color: '#fff' }} onClick={onLogout} aria-label="Sair"><Icon name="logout" /></button>
-      </header>
+        {onAdminMode && <button className="icon-btn" onClick={onAdminMode}>Admin</button>}
+        <button className="icon-btn" onClick={onLogout} aria-label="Sair"><Icon name="logout" /><span>Sair</span></button>
+      </div></header>
       {loading && !data ? <Loading /> : error ? <div className="op-body"><ErrorNote error={error} onRetry={reload} /></div>
         : done ? <ClosedScreen shift={done} side={data.sides[done.side_id]?.nome} tipo={data.sides[done.side_id]?.tipo} onOk={() => { setDone(null); reload() }} />
         : data.open ? <OpenShift shiftId={data.open.id} refs={data} reloadRefs={reload} onClosed={(s) => setDone(s)} />
@@ -67,7 +70,7 @@ function StartShift({ refs, history, onOpened }) {
   return (
     <>
       <div className="op-body">
-        <div><h1>Abrir turno</h1><p className="muted" style={{ marginTop: 4 }}>Escolhe a área onde vais trabalhar.</p></div>
+        <div className="op-title"><h1>Abrir turno</h1><p className="muted">Confirma a área e os contadores, depois abre o turno.</p></div>
         <ErrorNote error={status.error} onRetry={status.reload} />
         {semAcesso && <div className="note warn">Não tens autorização para trabalhar na área escolhida no login. Escolhe uma das tuas áreas.</div>}
         {status.loading && !status.data ? <Loading /> : sides.length === 0 ? <Empty title="Não tens áreas autorizadas">Pede ao administrador para te dar acesso a uma área.</Empty> : (
@@ -77,8 +80,9 @@ function StartShift({ refs, history, onOpened }) {
               return (
                 <label key={s.side_id} className={`hose-pick ${side === s.side_id ? 'on' : ''} ${ocupado ? 'busy' : ''}`}>
                   <input type="radio" name="lado" disabled={ocupado} checked={side === s.side_id} onChange={() => setSide(s.side_id)} />
-                  <div style={{ flex: 1 }}>
-                    <div className="row between"><b style={{ fontSize: 18 }}>{s.nome}</b><span className="muted">{s.tipo === 'combustivel' ? `${s.mangueiras} mangueiras` : TIPOS_AREA[s.tipo]}</span></div>
+                  <span className="area-ico"><Icon name={ICONE_AREA[s.tipo] || 'pump'} size={20} /></span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="row between"><b style={{ fontSize: 18 }}>{s.nome}</b><span className="muted">{s.tipo === 'combustivel' ? `${s.mangueiras} mangueiras` : ''}</span></div>
                     <div className={ocupado ? 'neg' : 'pos'} style={{ fontSize: 14, marginTop: 2 }}>
                       {ocupado ? `Ocupado: ${s.operador}, desde ${hm(s.aberto_em)}` : 'Livre'}
                     </div>
@@ -91,6 +95,7 @@ function StartShift({ refs, history, onOpened }) {
 
         {side && bombasArea && (
           <section className="stack" style={{ gap: 8 }}>
+            <h2 style={{ marginTop: 6 }}>Contadores iniciais</h2>
             <p className="muted">Confirma que cada contador da bomba mostra este número:</p>
             {bombas.map(b => (
               <div key={b} className="reading" style={{ gap: 8 }}>
@@ -139,9 +144,9 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
   const ctx = { ...data, prod, hoses, cli, refs, reload, tipo }
   const bombas = tipo === 'combustivel'
   const tabs = bombas
-    ? [['credito', `Crédito (${data.credit.length})`], ['outras', 'Outras vendas'], ['fecho', 'Fecho']]
+    ? [['credito', 'Crédito', data.credit.length], ['outras', 'Outras'], ['fecho', 'Fecho']]
     : tipo === 'loja' ? [['loja', 'Vendas'], ['fecho', 'Fecho']]
-    : [['servicos', `Serviços (${data.services.length})`], ['fecho', 'Fecho']]
+    : [['servicos', 'Serviços', data.services.length], ['fecho', 'Fecho']]
   const cur = tab && tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   // Tanques a trabalhar neste lado que estão perto do fim (nível mínimo, ou lastro + 500 L)
   const aAcabar = refs.tanks.filter(t => t.side_id === data.shift.side_id && t.estado === 'activo').filter(t => {
@@ -150,16 +155,19 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
   })
 
   return (
-    <div className="op-body" style={{ paddingTop: 0 }}>
+    <div className="op-body" style={{ paddingTop: 6 }}>
+      <div className="op-sticky">
+        <div className="seg" role="tablist">
+          {tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={cur === k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{n > 0 && <span className="count">{n}</span>}</button>)}
+        </div>
+      </div>
       {aAcabar.map(t => (
-        <div key={t.id} className="note warn tank-warn" role="alert" style={{ marginTop: 12 }}>
+        <div key={t.id} className="note warn tank-warn" role="alert">
+          <Icon name="alert" size={22} />
           <div style={{ flex: 1 }}><b>{t.nome} deve estar a acabar</b> (cerca de {lt(t.nivel_actual)} no início do turno). Quando a bomba deixar de puxar, regista a troca.</div>
           <Btn small onClick={() => setTroca(t.product_id)}>Trocar</Btn>
         </div>
       ))}
-      <div className="tabs" style={{ position: 'sticky', top: 56, background: 'var(--paper)', zIndex: 10, marginBottom: 0 }}>
-        {tabs.map(([k, l]) => <button key={k} className={`tab ${cur === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
       {cur === 'credito' && <CreditTab {...ctx} />}
       {cur === 'outras' && <OtherTab {...ctx} />}
       {cur === 'loja' && <ShopTab {...ctx} />}
@@ -569,7 +577,7 @@ function ClosedScreen({ shift, side, tipo, onOk }) {
   return (
     <div className="op-body" style={{ justifyContent: 'center' }}>
       <div className="stack" style={{ textAlign: 'center', alignItems: 'center' }}>
-        <div style={{ width: 64, height: 64, borderRadius: 32, background: 'var(--green-soft)', color: 'var(--green)', display: 'grid', placeItems: 'center' }}><Icon name="check" size={34} /></div>
+        <div className="done-badge"><Icon name="check" size={36} /></div>
         <h1>Turno #{shift.id} fechado</h1>
         {side && <b>{side}</b>}
         <p className="muted">{dt(shift.aberto_em)} · {duration(shift.aberto_em, shift.fechado_em)}</p>

@@ -1,8 +1,8 @@
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { getProducts, getTanks, getProfiles, getSides, byId } from '../lib/refs.js'
+import { getProducts, getTanks, getProfiles, getSides, byId, ICONE_AREA, TIPOS_AREA } from '../lib/refs.js'
 import { mt, lt, n0, dt, hm, duration, addDays, today, monthStart, toISODate , dayStart, dayEnd } from '../lib/format.js'
-import { PageHead, Loading, ErrorNote, Empty, Btn, EstadoTag } from '../components/ui.jsx'
+import { PageHead, Loading, ErrorNote, Empty, Btn, Icon } from '../components/ui.jsx'
 import TankBar from '../components/TankBar.jsx'
 
 export default function Dashboard({ go }) {
@@ -60,38 +60,40 @@ export default function Dashboard({ go }) {
       </div>
 
       {lowTanks.length > 0 && (
-        <div className="note warn">Abaixo do nível mínimo: {lowTanks.map(t => `${t.nome} (${lt(t.nivel_actual)})`).join(', ')}</div>
+        <div className="note warn tank-warn"><Icon name="alert" /><div><b>Abaixo do nível mínimo:</b> {lowTanks.map(t => `${t.nome} (${lt(t.nivel_actual)})`).join(', ')}</div></div>
       )}
 
-      <div className="grid2" style={{ alignItems: 'start' }}>
-        <section className="panel">
-          <div className="panel-head"><h2>Áreas agora</h2><div className="spacer" /><Btn small variant="ghost" onClick={() => go('turnos')}>Ver turnos</Btn></div>
-          <table className="t"><tbody>
-            {sides.filter(x => x.activo).map(side => {
-              const s = openShifts.find(o => o.side_id === side.id)
-              return (
-                <tr key={side.id} className={s ? 'click' : ''} onClick={() => s && go('turnos/' + s.id)}>
-                  <td><b>{side.nome}</b>{s && <div className="muted" style={{ fontSize: 13 }}>{profiles[s.operador_id]?.nome || '—'} · turno #{s.id} desde {hm(s.aberto_em)}</div>}</td>
-                  <td className="right num">{s ? duration(s.aberto_em) : ''}</td>
-                  <td className="right">{s ? <EstadoTag estado="aberto" /> : <span className="muted">Sem turno</span>}</td>
-                </tr>
-              )
-            })}
-          </tbody></table>
-        </section>
+      <section className="panel">
+        <div className="panel-head"><h2>Áreas agora</h2><span className="muted">{openShifts.length} {openShifts.length === 1 ? 'turno aberto' : 'turnos abertos'}</span><div className="spacer" /><Btn small variant="ghost" onClick={() => go('turnos')}>Ver turnos</Btn></div>
+        <div className="area-tiles">
+          {sides.filter(x => x.activo).map(side => {
+            const s = openShifts.find(o => o.side_id === side.id)
+            const Tile = s ? 'button' : 'div'
+            return (
+              <Tile key={side.id} className={`area-tile ${s ? 'busy' : ''}`} onClick={s ? () => go('turnos/' + s.id) : undefined}>
+                <span className="area-ico"><Icon name={ICONE_AREA[side.tipo] || 'pump'} size={20} /></span>
+                <span style={{ minWidth: 0 }}>
+                  <b>{side.nome}</b>
+                  {s ? <><small style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{profiles[s.operador_id]?.nome || '—'} · {duration(s.aberto_em)}</small><small>Turno #{s.id} desde {hm(s.aberto_em)}</small></>
+                    : <small>{TIPOS_AREA[side.tipo]} · sem turno</small>}
+                </span>
+              </Tile>
+            )
+          })}
+        </div>
+      </section>
 
-        <section className="panel">
-          <div className="panel-head"><h2>Tanques</h2><div className="spacer" /><Btn small variant="ghost" onClick={() => go('stock')}>Gerir</Btn></div>
-          <div className="panel-body stack">
-            {tanks.filter(t => t.activo).length === 0 ? <Empty title="Sem tanques registados" action={<Btn small onClick={() => go('stock')}>Registar tanque</Btn>} /> :
-              sides.filter(x => x.tipo === 'combustivel').map(side => {
-                const ts = tanks.filter(t => t.activo && t.side_id === side.id)
-                if (!ts.length) return null
-                return <div key={side.id} className="stack" style={{ gap: 10 }}><h3>{side.nome}</h3>{ts.map(t => <TankBar key={t.id} tank={t} product={prodById[t.product_id]} />)}</div>
-              })}
-          </div>
-        </section>
-      </div>
+      <section className="panel">
+        <div className="panel-head"><h2>Tanques</h2><div className="spacer" /><Btn small variant="ghost" onClick={() => go('stock')}>Gerir tanques</Btn></div>
+        <div className="panel-body stack" style={{ gap: 18 }}>
+          {tanks.filter(t => t.activo).length === 0 ? <Empty title="Sem tanques registados" action={<Btn small onClick={() => go('stock')}>Registar tanque</Btn>} /> :
+            sides.filter(x => x.tipo === 'combustivel').map(side => {
+              const ts = tanks.filter(t => t.activo && t.side_id === side.id)
+              if (!ts.length) return null
+              return <div key={side.id} className="stack" style={{ gap: 10 }}><h3>{side.nome}</h3><div className="tank-grid">{ts.map(t => <TankBar key={t.id} tank={t} product={prodById[t.product_id]} />)}</div></div>
+            })}
+        </div>
+      </section>
 
       <div className="grid2" style={{ alignItems: 'start' }}>
         <section className="panel">

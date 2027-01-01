@@ -47,21 +47,17 @@ export default function Stock() {
               const ts = tanks.filter(t => t.side_id === side.id)
               return (
                 <div key={side.id} className="stack" style={{ gap: 10 }}>
-                  <div className="row"><h3>{side.nome}</h3><div className="spacer" />
+                  <div className="row"><h2>{side.nome}</h2><div className="spacer" />
                     {ts.length > 0 && <Btn small variant="secondary" icon="tank" onClick={() => setModal({ troca: side })}>Trocar tanque</Btn>}
                     {ts.length > 0 && <Btn small icon="check" onClick={() => setModal({ preparar: side })}>Preparar {side.nome}</Btn>}</div>
                   {ts.length === 0 ? <p className="muted">Sem tanques registados neste lado.</p> : (
-                    <div className="grid2">
+                    <div className="tank-grid">
                       {ts.map(t => (
-                        <div key={t.id} className="stack" style={{ gap: 6, opacity: t.activo ? 1 : .5 }}>
-                          <TankBar tank={t} product={prod[t.product_id]} />
-                          <div className="row muted" style={{ fontSize: 13 }}>
-                            {t.estado !== 'activo' && <Tag>Parado</Tag>}
-                            {t.estado !== 'activo' && t.activo && <Btn small variant="ghost" onClick={() => setModal({ troca: side, productId: t.product_id, to: t.id })}>Pôr a trabalhar</Btn>}
-                            <span>Lastro {lt(t.lastro)} · mínimo {lt(t.nivel_minimo)}</span><div className="spacer" />
-                            <Btn small variant="ghost" icon="edit" onClick={() => setModal({ tanque: t })}>Editar</Btn>
-                          </div>
-                        </div>
+                        <TankBar key={t.id} tank={t} product={prod[t.product_id]}>
+                          <span className="tankc-meta">Lastro {lt(t.lastro)} · mínimo {lt(t.nivel_minimo)}</span>
+                          {t.estado !== 'activo' && t.activo && <Btn small variant="ghost" onClick={() => setModal({ troca: side, productId: t.product_id, to: t.id })}>Pôr a trabalhar</Btn>}
+                          <Btn small variant="ghost" icon="edit" onClick={() => setModal({ tanque: t })}>Editar</Btn>
+                        </TankBar>
                       ))}
                     </div>
                   )}
