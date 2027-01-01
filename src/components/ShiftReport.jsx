@@ -15,7 +15,7 @@ export function ShiftReadings({ readings, hoses, products, tolManual = 2 }) {
               <td className="right num">{n2(r.leitura_inicial)}{r.manual_inicial != null && r.manual_final != null && <div className="muted" style={{ fontSize: 12 }}>manual {n2(r.manual_inicial)}</div>}</td>
               <td className="right num">{r.leitura_final == null ? <span className="muted">por ler</span> : n2(r.leitura_final)}{r.manual_final != null && <div className="muted" style={{ fontSize: 12 }}>manual {n2(r.manual_final)}</div>}</td>
               <td className="right num">{lt(r.litros)}
-                {temManual && (r.manual_final == null ? <div className="muted" style={{ fontSize: 12 }}>manual —</div> : (
+                {temManual && (r.manual_final == null ? <div className="muted" style={{ fontSize: 12 }}>manual —</div> : r.manual_inicial == null ? <div className="muted" style={{ fontSize: 12 }}>manual: 1.ª leitura</div> : (
                   <div style={{ fontSize: 12 }} title={`Manual ${n2(r.manual_inicial)} → ${n2(r.manual_final)}`}>
                     <span className="muted">{lt(r.manual_litros)} </span>
                     {r.manual_dif != null && <b className={Math.abs(Number(r.manual_dif)) > tolManual ? 'neg' : Math.abs(Number(r.manual_dif)) > 0.5 ? 'warn-txt' : 'pos'}>({Number(r.manual_dif) > 0 ? '+' : Number(r.manual_dif) < 0 ? '−' : '±'}{n2(Math.abs(Number(r.manual_dif)))})</b>}

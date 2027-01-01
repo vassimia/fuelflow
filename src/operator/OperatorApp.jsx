@@ -513,7 +513,8 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
     const litros = fin == null ? null : fin - Number(r.leitura_inicial)
     const min = Math.max(lastSwitch[r.hose_id] ?? 0, ...(r.mudancas || []).map(c => Number(c.leitura)), Number(r.leitura_inicial))
     const man = parseNum(manuais[r.id])
-    const manLitros = man == null ? null : man - Number(r.manual_inicial ?? 0)
+    // turnos abertos antes de haver leitura manual: a primeira leitura só fica como ponto de partida
+    const manLitros = man == null || r.manual_inicial == null ? null : man - Number(r.manual_inicial)
     const manBad = man != null && man < (manualMin[r.hose_id] ?? 0)
     const manDif = manLitros != null && litros != null ? manLitros - litros : null
     return { ...r, fin, litros, min, valor: valorLeitura(r, fin), bad: fin != null && fin < min, man, manLitros, manBad, manDif }
@@ -584,7 +585,9 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
             {r.bad ? <div className="note err">A leitura final não pode ser menor que {n2(r.min)}{r.min > Number(r.leitura_inicial) ? ' (contador na troca de tanque ou na mudança de preço)' : ' (inicial)'}.</div>
               : r.litros != null && <div className="row between"><span>{lt(r.litros)}</span><b className="num">{mt(r.valor)}</b></div>}
             <div className="manual-box">
-              <div className="row between"><span className="muted">Manual inicial</span><span className="num muted">{n2(r.manual_inicial ?? 0)}</span></div>
+              {r.manual_inicial == null
+                ? <span className="muted" style={{ fontSize: 13 }}>Primeira leitura manual desta mangueira: fica como ponto de partida para o próximo turno.</span>
+                : <div className="row between"><span className="muted">Manual inicial</span><span className="num muted">{n2(r.manual_inicial)}</span></div>}
               <Field label={`Manual final ${hoses[r.hose_id]?.codigo}`}>
                 <Input className="num" inputMode="decimal" value={manuais[r.id]} placeholder={n2(manualMin[r.hose_id] ?? 0)}
                   onChange={e => setManuais(x => ({ ...x, [r.id]: e.target.value }))} onBlur={() => saveManual(r)} />
