@@ -49,7 +49,7 @@ export default function Stock() {
               return (
                 <div key={side.id} className="stack" style={{ gap: 10 }}>
                   <div className="row"><h2>{side.nome}</h2><div className="spacer" />
-                    {ts.length > 0 && <Btn small variant="secondary" icon="tank" onClick={() => setModal({ troca: side })}>Trocar tanque</Btn>}
+                    {ts.some(t => ts.filter(x => x.product_id === t.product_id && x.activo).length > 1) && <Btn small variant="secondary" icon="tank" onClick={() => setModal({ troca: side })}>Trocar tanque</Btn>}
                     {ts.length > 0 && <Btn small icon="check" onClick={() => setModal({ preparar: side })}>Preparar {side.nome}</Btn>}</div>
                   {ts.length === 0 ? <p className="muted">Sem tanques registados neste lado.</p> : (
                     <div className="tank-grid">

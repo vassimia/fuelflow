@@ -155,13 +155,17 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
   const ctx = { ...data, prod, hoses, cli, refs, reload, tipo }
   const bombas = tipo === 'combustivel'
   const tabs = bombas
-    ? [['credito', 'Crédito', data.credit.length], ['outras', 'Outras'], ['fecho', 'Fecho']]
+    ? [['credito', 'Crédito', data.credit.length], ['fecho', 'Fecho']]
     : tipo === 'loja' ? [['loja', 'Vendas'], ['fecho', 'Fecho']]
     : tipo === 'oleos' ? [['oleos', 'Vendas', data.other.length], ['fecho', 'Fecho']]
     : [['servicos', 'Serviços', data.services.length], ['fecho', 'Fecho']]
   const cur = tab && tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   // Tanques a trabalhar neste lado que estão perto do fim (nível mínimo, ou lastro + 500 L)
-  const aAcabar = refs.tanks.filter(t => t.side_id === data.shift.side_id && t.estado === 'activo').filter(t => {
+  // Troca de tanque só faz sentido quando há mais de um tanque do mesmo produto neste lado
+  const tanquesLado = refs.tanks.filter(t => t.side_id === data.shift.side_id && t.activo !== false)
+  const podeTrocar = (pid) => tanquesLado.filter(t => t.product_id === pid).length > 1
+  const haTrocas = tanquesLado.some(t => podeTrocar(t.product_id))
+  const aAcabar = tanquesLado.filter(t => t.estado === 'activo' && podeTrocar(t.product_id)).filter(t => {
     const limite = Number(t.nivel_minimo) > 0 ? Number(t.nivel_minimo) : Number(t.lastro ?? 200) + 500
     return Number(t.nivel_actual) <= limite
   })
@@ -186,7 +190,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
       {cur === 'oleos' && <OtherTab {...ctx} oleos />}
       {cur === 'servicos' && <ServicesTab {...ctx} />}
       {cur === 'fecho' && <CloseTab {...ctx} onClosed={onClosed} />}
-      {bombas && <Btn variant="secondary" icon="tank" onClick={() => setTroca(true)}>Trocar tanque (tanque chegou ao lastro)</Btn>}
+      {bombas && haTrocas && <Btn variant="secondary" icon="tank" onClick={() => setTroca(true)}>Trocar tanque (tanque chegou ao lastro)</Btn>}
       {troca && <SwitchTankForm productId={typeof troca === 'number' ? troca : undefined} sideId={data.shift.side_id} sideName={refs.sides[data.shift.side_id]?.nome} shiftId={shiftId}
         tanks={refs.tanks} hoses={refs.hoses} products={refs.products}
         onClose={() => setTroca(false)} onSaved={() => { setTroca(false); reload(); reloadRefs() }} />}

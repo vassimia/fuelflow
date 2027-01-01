@@ -133,11 +133,9 @@ with sync_playwright() as p:
     expect(m.get_by_role('button', name='Saldo insuficiente')).to_be_disabled()
     m.get_by_label(re.compile('Quantidade')).fill('20')
     m.get_by_role('button', name='Registar lançamento').click(); toast(op, 'Lançamento registado')
-    # outras vendas: óleo
-    op.get_by_role('tab', name='Outras').click()
-    op.get_by_label('Quantidade').fill('2'); op.get_by_role('button', name='Registar venda').click(); toast(op, 'Venda registada')
-    # troca de tanque de gasóleo (T1 → T2)
-    op.get_by_role('tab', name='Crédito').click()
+    # lado das bombas: sem aba Outras (os óleos vendem-se na área Óleos)
+    expect(op.get_by_role('tab', name='Outras')).to_have_count(0)
+    # troca de tanque de gasóleo (T1 → T2): o Lado A tem 2 tanques por produto
     op.get_by_role('button', name=re.compile('Trocar tanque')).click()
     m = op.locator('.modal')
     m.get_by_role('radio', name='Gasóleo').click()
@@ -165,7 +163,7 @@ with sync_playwright() as p:
     expect(op.get_by_text(re.compile(r'Turno #\d+ fechado'))).to_be_visible(timeout=15000)
     shot(op, 'C05_fechado_bombas')
     mc.close()
-    passo('turno Lado A: crédito, pré-pago (bloqueio e aceite), óleo, troca de tanque, fecho')
+    passo('turno Lado A: crédito, pré-pago (bloqueio e aceite), troca de tanque, fecho; sem aba Outras')
 
     # ---------- 7. Subgerente: recepção e turno de lavagem; depois óleos
     mc = mobile(b); sg = mc.new_page(); watch(sg, 'CARLOS')

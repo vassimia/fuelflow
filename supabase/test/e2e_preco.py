@@ -26,6 +26,10 @@ with sync_playwright() as p:
     login(op, 'abdul', 'abdul123', 'Lado B')
     op.get_by_role('button', name='Abrir turno: Lado B').click()
     expect(op.get_by_role('button', name='Novo lançamento a crédito')).to_be_visible(timeout=10000)
+    # Lado B: um tanque por produto, por isso sem troca de tanque nem aviso de troca; sem aba Outras
+    expect(op.get_by_role('button', name=re.compile('Trocar tanque'))).to_have_count(0)
+    expect(op.get_by_role('button', name='Trocar')).to_have_count(0)
+    expect(op.get_by_role('tab', name='Outras')).to_have_count(0)
 
     ctx = b.new_context(viewport={'width': 1360, 'height': 900})
     ad = ctx.new_page(); watch(ad, 'ADM')
