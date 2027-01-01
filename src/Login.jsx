@@ -5,6 +5,7 @@ import { TIPOS_AREA, ICONE_AREA } from './lib/refs.js'
 
 const AREA_KEY = 'ff-area'
 export function getChosenArea() { try { return Number(localStorage.getItem(AREA_KEY)) || null } catch { return null } }
+export function wantsReception() { try { return localStorage.getItem(AREA_KEY) === 'recepcao' } catch { return false } }
 function saveArea(id) {
   try {
     id ? localStorage.setItem(AREA_KEY, String(id)) : localStorage.removeItem(AREA_KEY)
@@ -28,8 +29,9 @@ export default function Login() {
     supabase.rpc('public_areas').then(({ data }) => setAreas(data || []))
   }, [])
   const lembrada = getChosenArea()
+  const lembradaRecepcao = wantsReception()
   const escolher = (id) => { setArea(id); saveArea(id); setErr(null) }
-  const areaSel = (areas || []).find(a => a.id === area)
+  const areaSel = area === 'recepcao' ? { nome: 'Recepção de combustível', tipo: 'recepcao' } : (areas || []).find(a => a.id === area)
 
   async function entrar(e) {
     e.preventDefault(); setBusy(true); setErr(null)
@@ -101,6 +103,11 @@ export default function Login() {
                 </button>
               ))}
             </div>
+            <button type="button" className={`area-btn wide ${lembradaRecepcao ? 'last' : ''}`} onClick={() => escolher('recepcao')}>
+              <span className="area-ico"><Icon name="tank" size={20} /></span>
+              <span style={{ flex: 1, minWidth: 0 }}><b>Recepção de combustível</b><small className="muted" style={{ display: 'block' }}>Descarga do camião cisterna. Só para o subgerente.</small></span>
+              {lembradaRecepcao && <span className="last-used">Última</span>}
+            </button>
             <div className="login-switch" style={{ marginTop: 16 }}>
               <button type="button" className="btn ghost" onClick={() => { setArea(null); saveArea(null) }}><Icon name="settings" />Entrar na administração</button>
             </div>
@@ -109,8 +116,8 @@ export default function Login() {
           <form className="stack" onSubmit={entrar}>
             {area !== undefined && (areas || []).length > 0 && (
               <div className="area-chosen">
-                <span className="area-ico"><Icon name={areaSel ? (ICONE_AREA[areaSel.tipo] || 'pump') : 'settings'} size={20} /></span>
-                <div style={{ flex: 1, lineHeight: 1.2 }}><small className="muted">{areaSel ? TIPOS_AREA[areaSel.tipo] : 'Painel de gestão'}</small><b style={{ display: 'block', fontSize: 17 }}>{areaSel ? areaSel.nome : 'Administração'}</b></div>
+                <span className="area-ico"><Icon name={areaSel ? (areaSel.tipo === 'recepcao' ? 'tank' : ICONE_AREA[areaSel.tipo] || 'pump') : 'settings'} size={20} /></span>
+                <div style={{ flex: 1, lineHeight: 1.2 }}><small className="muted">{areaSel ? (areaSel.tipo === 'recepcao' ? 'Subgerente' : TIPOS_AREA[areaSel.tipo]) : 'Painel de gestão'}</small><b style={{ display: 'block', fontSize: 17 }}>{areaSel ? areaSel.nome : 'Administração'}</b></div>
                 <button type="button" className="btn ghost small" onClick={() => setArea(undefined)}>Mudar</button>
               </div>
             )}

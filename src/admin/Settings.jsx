@@ -318,6 +318,7 @@ function ServiceTypeForm({ tipo, item, onClose, onSaved }) {
 }
 
 // ---------------------------------------------------------------- Utilizadores
+const FUNCOES = { operador: 'Operador', subgerente: 'Subgerente', admin: 'Administrador' }
 function Users({ profile }) {
   const act = useAction()
   const [modal, setModal] = useState(null)
@@ -329,7 +330,7 @@ function Users({ profile }) {
   const upd = (p, row, msg) => act(() => q(supabase.from('profiles').update(row).eq('id', p.id)), msg).then(ok => ok && reload())
   return (
     <div className="stack">
-      <div className="row"><p className="muted">Os operadores entram com o nome de utilizador e a senha que definires aqui.</p><div className="spacer" />
+      <div className="row"><p className="muted">Os operadores entram com o nome de utilizador e a senha que definires aqui. O subgerente trabalha nas suas áreas como um operador e também regista as recepções de combustível.</p><div className="spacer" />
         <Btn icon="plus" onClick={() => setModal('novo')}>Novo operador</Btn></div>
       <section className="panel"><div className="table-wrap"><table className="t">
         <thead><tr><th>Nome</th><th>Utilizador</th><th>Função</th><th>Áreas</th><th>Estado</th><th /></tr></thead>
@@ -339,14 +340,20 @@ function Users({ profile }) {
             <tr key={p.id}>
               <td><b>{p.nome}</b>{me && <span className="muted"> (tu)</span>}<div className="muted" style={{ fontSize: 12 }}>{p.email}</div></td>
               <td className="num">{p.username}</td>
-              <td>{p.role === 'admin' ? 'Administrador' : 'Operador'}</td>
+              <td>{me ? FUNCOES[p.role] : (
+                <Select aria-label={`Função de ${p.nome}`} value={p.role} style={{ minHeight: 34, width: 'auto', padding: '4px 8px' }} onChange={e => {
+                  const role = e.target.value
+                  if (role === 'admin' && !confirmar(`Dar acesso total de administrador a ${p.nome}?`)) { e.target.value = p.role; return }
+                  upd(p, { role }, `${p.nome}: ${FUNCOES[role]}`)
+                }}>
+                  {Object.entries(FUNCOES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </Select>)}</td>
               <td>{p.role === 'admin' ? <span className="muted">Todas</span> : (p.areas || []).length ? <div className="row" style={{ gap: 4 }}>{p.areas.map(a => <Tag key={a}>{sideName[a]?.nome}</Tag>)}</div> : <span className="neg">Nenhuma</span>}
                 {p.role !== 'admin' && <Btn small variant="ghost" icon="edit" onClick={() => setModal({ areas: p })}>Áreas</Btn>}</td>
               <td>{p.activo ? <Tag kind="validado">Activo</Tag> : <Tag kind="red">Inactivo</Tag>}</td>
               <td className="right" style={{ whiteSpace: 'nowrap' }}>
                 <Btn small variant="ghost" onClick={() => setModal({ senha: p })}>Definir senha</Btn>
                 {!me && <Btn small variant="ghost" onClick={() => upd(p, { activo: !p.activo }, p.activo ? 'Utilizador desactivado' : 'Utilizador activado')}>{p.activo ? 'Desactivar' : 'Activar'}</Btn>}
-                {!me && <Btn small variant="ghost" onClick={() => confirmar(p.role === 'admin' ? `Tirar o acesso de administrador a ${p.nome}?` : `Dar acesso total de administrador a ${p.nome}?`) && upd(p, { role: p.role === 'admin' ? 'operador' : 'admin' }, 'Função alterada')}>{p.role === 'admin' ? 'Tornar operador' : 'Tornar admin'}</Btn>}
               </td>
             </tr>
           )

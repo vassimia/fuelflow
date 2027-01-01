@@ -3,11 +3,14 @@ import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
 import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, ICONE_AREA, byId } from '../lib/refs.js'
 import SwitchTankForm from '../components/SwitchTank.jsx'
-import { getChosenArea } from '../Login.jsx'
+import { getChosenArea, wantsReception } from '../Login.jsx'
+import Reception from './Reception.jsx'
 import { PhotoInput, PhotoButton, AddPhotoButton, uploadRequisicao } from '../components/Photo.jsx'
 import { mt, lt, n2, hm, dt, dtt, duration, today, parseNum, METODOS_CAIXA } from '../lib/format.js'
 import { Btn, Field, Input, Select, Icon, Meter, Loading, ErrorNote, Empty, EstadoTag, Modal, useAction, useToast, confirmar, Logo } from '../components/ui.jsx'
 import { ShiftTotals, CashList } from '../components/ShiftReport.jsx'
+
+const avisoRecepcao = { feito: false }
 
 export default function OperatorApp({ profile, onLogout, onAdminMode }) {
   const { data, loading, error, reload } = useData(async () => {
@@ -20,23 +23,31 @@ export default function OperatorApp({ profile, onLogout, onAdminMode }) {
     return { open, hoses, products, clients, history, sides: byId(sides), tanks, serviceTypes }
   }, [profile.id])
   const [done, setDone] = useState(null)
+  const podeReceber = profile.role === 'subgerente' || profile.role === 'admin'
+  const [recepcao, setRecepcao] = useState(() => wantsReception() && podeReceber)
+  const toastMsg = useToast()
+  useEffect(() => {
+    if (wantsReception() && !podeReceber && !avisoRecepcao.feito) avisoRecepcao.feito = true, toastMsg('A recepção de combustível é só para o subgerente. Pede ao administrador se precisares deste acesso.', 'err')
+  }, []) // eslint-disable-line
 
   return (
     <div className="op">
       <header className="op-head"><div className="op-head-in">
         <Logo size={36} title="FuelFlow" />
         <div className="title">
-          <b>{data?.open ? (data.sides[data.open.side_id]?.nome || 'Turno') : profile.nome}</b>
+          <b>{recepcao ? 'Recepção de combustível' : data?.open ? (data.sides[data.open.side_id]?.nome || 'Turno') : profile.nome}</b>
           <small>{data?.open ? `${profile.nome} · Turno #${data.open.id} desde ${hm(data.open.aberto_em)}` : 'Sem turno aberto'}</small>
         </div>
         <div className="spacer" />
+        {podeReceber && <button className={`icon-btn ${recepcao ? 'on' : ''}`} onClick={() => setRecepcao(r => !r)} aria-pressed={recepcao} aria-label="Recepção"><Icon name="tank" /><span>Recepção</span></button>}
         {onAdminMode && <button className="icon-btn" onClick={onAdminMode}>Admin</button>}
         <button className="icon-btn" onClick={onLogout} aria-label="Sair"><Icon name="logout" /><span>Sair</span></button>
       </div></header>
-      {loading && !data ? <Loading /> : error ? <div className="op-body"><ErrorNote error={error} onRetry={reload} /></div>
+      {recepcao ? <Reception onBack={() => setRecepcao(false)} />
+        : loading && !data ? <Loading /> : error ? <div className="op-body"><ErrorNote error={error} onRetry={reload} /></div>
         : done ? <ClosedScreen shift={done} side={data.sides[done.side_id]?.nome} tipo={data.sides[done.side_id]?.tipo} onOk={() => { setDone(null); reload() }} />
         : data.open ? <OpenShift shiftId={data.open.id} refs={data} reloadRefs={reload} onClosed={(s) => setDone(s)} />
-        : <StartShift refs={data} history={data.history} onOpened={reload} />}
+        : <StartShift refs={data} history={data.history} onOpened={reload}  />}
     </div>
   )
 }

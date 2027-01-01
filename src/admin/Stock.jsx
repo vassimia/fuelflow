@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { getProducts, getTanks, getSides, getHoses, byId } from '../lib/refs.js'
+import { getProducts, getTanks, getSides, getHoses, getProfiles, byId } from '../lib/refs.js'
 import SwitchTankForm from '../components/SwitchTank.jsx'
 import { mt, lt, n2, dt, dtt, today, parseNum, addDays } from '../lib/format.js'
 import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input, Select, Textarea, FormModal, Tag, useAction, confirmar } from '../components/ui.jsx'
@@ -13,19 +13,20 @@ export default function Stock() {
   const [tab, setTab] = useState('ciclos')
   const { data, loading, error, reload } = useData(async () => {
     const since = addDays(today(), -90)
-    const [products, tanks, deliveries, dips, sides, hoses, cycles, open] = await Promise.all([
+    const [products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles] = await Promise.all([
       getProducts(), getTanks(),
       q(supabase.from('tank_deliveries').select('*').gte('data', since).order('data', { ascending: false }).order('id', { ascending: false })),
       q(supabase.from('tank_dips').select('*').order('medido_em', { ascending: false }).limit(200)),
       getSides(), getHoses(),
       q(supabase.from('tank_cycle_status').select('*').order('iniciado_em', { ascending: false }).limit(300)),
       q(supabase.from('shifts').select('id, side_id').eq('estado', 'aberto')),
+      getProfiles(),
     ])
-    return { products, tanks, deliveries, dips, sides, hoses, cycles, open }
+    return { products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles: byId(profiles) }
   })
   if (loading && !data) return <Loading />
   if (error) return <ErrorNote error={error} onRetry={reload} />
-  const { products, tanks, deliveries, dips, sides, hoses, cycles, open } = data
+  const { products, tanks, deliveries, dips, sides, hoses, cycles, open, profiles } = data
   const prod = byId(products), sd = byId(sides)
   const tk = Object.fromEntries(tanks.map(t => [t.id, { ...t, nome: `${t.nome} (${sd[t.side_id]?.nome || ''})` }]))
   const close = () => setModal(null)
@@ -77,18 +78,26 @@ export default function Stock() {
         {tab === 'ciclos' && <Cycles cycles={cycles} sides={sd} products={prod} />}
         {tab === 'recepcoes' && (
           <section className="panel">
-            {deliveries.length === 0 ? <Empty title="Sem recepções registadas" /> : (
+            {deliveries.length === 0 ? <Empty title="Sem recepções registadas">O subgerente regista as descargas no telemóvel, na opção "Recepção de combustível" do login dos operadores.</Empty> : (
               <div className="table-wrap"><table className="t">
-                <thead><tr><th>Data</th><th>Tanque</th><th>Fornecedor</th><th>Guia</th><th className="right">Quantidade</th><th className="right">Custo/L</th><th className="right">Custo total</th><th /></tr></thead>
-                <tbody>{deliveries.map(d => (
-                  <tr key={d.id}>
-                    <td className="num">{dt(d.data)}</td><td>{tk[d.tank_id]?.nome}</td><td>{d.fornecedor}</td><td>{d.guia || '—'}</td>
-                    <td className="right num"><b>{lt(d.quantidade)}</b></td>
-                    <td className="right num">{d.preco_custo ? n2(d.preco_custo) : '—'}</td>
-                    <td className="right num">{d.preco_custo ? mt(d.preco_custo * d.quantidade) : '—'}</td>
-                    <td className="right"><button className="x" aria-label="Apagar" onClick={() => apagarRecepcao(d)}>✕</button></td>
-                  </tr>
-                ))}</tbody>
+                <thead><tr><th>Data</th><th>Tanque</th><th>Guia</th><th className="right">Litros na guia</th><th className="right">Vareta antes</th><th className="right">Vareta depois</th><th className="right">Diferença</th><th className="right">Custo total</th><th>Registado por</th><th /></tr></thead>
+                <tbody>{deliveries.map(d => {
+                  const entrou = d.nivel_antes != null && d.nivel_depois != null ? Number(d.nivel_depois) - Number(d.nivel_antes) : null
+                  const df = entrou != null ? entrou - Number(d.quantidade) : null
+                  return (
+                    <tr key={d.id}>
+                      <td className="num">{dt(d.data)}</td><td>{tk[d.tank_id]?.nome}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{d.guia || '—'}<div className="muted" style={{ fontSize: 12 }}>{d.fornecedor}</div></td>
+                      <td className="right num"><b>{lt(d.quantidade)}</b></td>
+                      <td className="right num">{d.nivel_antes != null ? lt(d.nivel_antes) : '—'}</td>
+                      <td className="right num">{d.nivel_depois != null ? lt(d.nivel_depois) : '—'}</td>
+                      <td className={`right num ${df == null ? '' : df < -0.5 ? 'neg' : df > 0.5 ? 'pos' : ''}`}>{df == null ? '—' : Math.abs(df) <= 0.5 ? 'Certo' : `${df < 0 ? '−' : '+'}${lt(Math.abs(df))}`}</td>
+                      <td className="right num">{d.preco_custo ? mt(d.preco_custo * d.quantidade) : '—'}</td>
+                      <td>{profiles[d.created_by]?.nome || '—'}{d.notas && <div className="muted" style={{ fontSize: 12, maxWidth: 220 }}>{d.notas}</div>}</td>
+                      <td className="right"><button className="x" aria-label="Apagar" onClick={() => apagarRecepcao(d)}>✕</button></td>
+                    </tr>
+                  )
+                })}</tbody>
               </table></div>
             )}
           </section>
@@ -156,14 +165,15 @@ function TankForm({ tank, products, sides, onClose, onSaved }) {
 }
 
 function DeliveryForm({ tanks, onClose, onSaved }) {
-  const [f, setF] = useState({ tank_id: tanks[0]?.id || '', data: today(), quantidade: '', fornecedor: 'Petromoc', guia: '', preco_custo: '', notas: '' })
+  const [f, setF] = useState({ tank_id: tanks[0]?.id || '', data: today(), quantidade: '', fornecedor: 'Petromoc', guia: '', preco_custo: '', antes: '', depois: '', notas: '' })
   const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.value }))
   async function save() {
     const qtd = parseNum(f.quantidade)
     if (!qtd || qtd <= 0) throw new Error('Indica a quantidade recebida.')
-    await q(supabase.from('tank_deliveries').insert({
-      tank_id: Number(f.tank_id), data: f.data, quantidade: qtd, fornecedor: f.fornecedor.trim() || 'Petromoc',
-      guia: f.guia.trim() || null, preco_custo: parseNum(f.preco_custo), notas: f.notas.trim() || null,
+    await q(supabase.rpc('register_delivery', {
+      p_tank_id: Number(f.tank_id), p_quantidade: qtd, p_guia: f.guia, p_fornecedor: f.fornecedor,
+      p_nivel_antes: parseNum(f.antes), p_nivel_depois: parseNum(f.depois), p_notas: f.notas,
+      p_data: f.data, p_preco_custo: parseNum(f.preco_custo),
     }))
     onSaved()
     return 'Recepção registada'
@@ -178,6 +188,10 @@ function DeliveryForm({ tanks, onClose, onSaved }) {
       <div className="grid2">
         <Field label="Fornecedor"><Input value={f.fornecedor} onChange={set('fornecedor')} /></Field>
         <Field label="Nº da guia"><Input value={f.guia} onChange={set('guia')} /></Field>
+      </div>
+      <div className="grid2">
+        <Field label="Vareta antes (L)" hint="Opcional"><Input value={f.antes} onChange={set('antes')} inputMode="decimal" /></Field>
+        <Field label="Vareta depois (L)" hint="Opcional"><Input value={f.depois} onChange={set('depois')} inputMode="decimal" /></Field>
       </div>
       <Field label="Custo por litro (MT)" hint="Opcional"><Input value={f.preco_custo} onChange={set('preco_custo')} inputMode="decimal" /></Field>
       <Field label="Notas"><Textarea value={f.notas} onChange={set('notas')} /></Field>

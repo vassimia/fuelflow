@@ -363,3 +363,13 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .prod-btn.svc span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .prod-btn.svc small { font-weight: 600; color: var(--muted); font-size: 12px; }
 .logo { flex: none; display: block; }
+
+/* ---------- Recepção (subgerente) ---------- */
+.area-btn.wide { flex-direction: row; align-items: center; min-height: 0; width: 100%; margin-top: 10px; gap: 12px; }
+.area-btn.wide small { font-size: 13px; margin-top: 2px; }
+.tank-pick { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; border: 2px solid transparent; border-radius: 14px; cursor: pointer; }
+.tank-pick input { width: 22px; height: 22px; accent-color: var(--blue); flex: none; }
+.tank-pick > .tankc { flex: 1; }
+.tank-pick.on { border-color: var(--blue); background: var(--blue-soft); }
+.op-head .icon-btn.on { background: var(--yellow); border-color: var(--yellow); color: var(--night); }
+@media (max-width: 420px) { .op-head .icon-btn span { display: none; } }
