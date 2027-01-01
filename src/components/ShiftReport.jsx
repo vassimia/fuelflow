@@ -1,4 +1,4 @@
-import { mt, lt, n2, METODOS_CAIXA } from '../lib/format.js'
+import { mt, lt, n2, hm, METODOS_CAIXA } from '../lib/format.js'
 import { Meter } from './ui.jsx'
 
 // Resumo de um turno: leituras, crédito, outras vendas, caixa e totais
@@ -15,7 +15,7 @@ export function ShiftReadings({ readings, hoses, products }) {
               <td><Meter value={r.leitura_inicial} size="sm" /></td>
               <td>{r.leitura_final == null ? <span className="muted">por ler</span> : <Meter value={r.leitura_final} size="sm" />}</td>
               <td className="right num">{lt(r.litros)}</td>
-              <td className="right num">{n2(r.preco)}</td>
+              <td className="right num">{n2(r.preco)}{r.mudancas?.map(c => <div key={c.id} className="muted" style={{ fontSize: 12 }}>→ {n2(c.preco_depois)} às {hm(c.feito_em)}<br />(contador {n2(c.leitura)})</div>)}</td>
               <td className="right num"><b>{mt(r.valor)}</b></td>
             </tr>
           ))}

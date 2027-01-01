@@ -68,7 +68,7 @@ function Products() {
   const prod = byId(data.products)
   return (
     <div className="stack">
-      <div className="row"><p className="muted">Mudar o preço afecta os turnos abertos a partir de agora. Os turnos já abertos mantêm o preço da abertura.</p><div className="spacer" />
+      <div className="row"><p className="muted">Se mudares o preço de um combustível com turnos abertos, a app pede o contador de cada mangueira nesse momento: os litros até aí contam ao preço antigo e os seguintes ao preço novo.</p><div className="spacer" />
         <Btn icon="plus" onClick={() => setModal({ p: null })}>Novo produto</Btn></div>
       <section className="panel"><div className="table-wrap"><table className="t">
         <thead><tr><th>Produto</th><th>Tipo</th><th>Unidade</th><th className="right">Preço</th><th>Estado</th><th /></tr></thead>
@@ -99,14 +99,32 @@ function Products() {
 function ProductForm({ product, onClose, onSaved }) {
   const [f, setF] = useState({ nome: product?.nome || '', tipo: product?.tipo || 'combustivel', unidade: product?.unidade || 'L', preco: product?.preco ?? '', cor: product?.cor || '#1F4E8C', activo: product?.activo ?? true, ordem: product?.ordem ?? 10 })
   const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
+  const [abertas, setAbertas] = useState(null)   // mangueiras de turnos abertos, quando o preço muda
+  const [cont, setCont] = useState({})
   async function save() {
     const preco = parseNum(f.preco)
     if (preco == null || preco < 0) throw new Error('Indica um preço válido.')
-    const row = { nome: f.nome.trim(), tipo: f.tipo, unidade: f.unidade.trim() || 'L', preco, cor: f.cor, activo: f.activo, ordem: Number(f.ordem) || 0 }
-    if (product) await q(supabase.from('products').update(row).eq('id', product.id))
-    else await q(supabase.from('products').insert(row))
+    const row = { nome: f.nome.trim(), tipo: f.tipo, unidade: f.unidade.trim() || 'L', cor: f.cor, activo: f.activo, ordem: Number(f.ordem) || 0 }
+    if (!product) {
+      await q(supabase.from('products').insert({ ...row, preco }))
+      onSaved(); return 'Produto criado'
+    }
+    const mudaPreco = preco !== Number(product.preco)
+    let n = 0
+    if (mudaPreco) {
+      const rows = abertas ?? await q(supabase.rpc('open_readings_for_product', { p_product_id: product.id }))
+      if (rows.length && !abertas) {
+        setAbertas(rows)
+        throw new Error('Há turnos abertos a vender este produto. Escreve o contador de cada mangueira agora, antes do preço mudar.')
+      }
+      const readings = rows.map(r => ({ reading_id: r.reading_id, leitura: parseNum(cont[r.reading_id]) }))
+      const falta = rows.find(r => parseNum(cont[r.reading_id]) == null)
+      if (falta) throw new Error(`Falta o contador de ${falta.codigo} (${falta.area}).`)
+      n = await q(supabase.rpc('change_product_price', { p_product_id: product.id, p_preco: preco, p_readings: readings }))
+    }
+    await q(supabase.from('products').update(row).eq('id', product.id))
     onSaved()
-    return product ? 'Produto actualizado' : 'Produto criado'
+    return mudaPreco ? (n ? `Preço mudado. ${n} mangueira${n > 1 ? 's' : ''} em turnos abertos passam ao preço novo a partir do contador registado.` : 'Preço mudado') : 'Produto actualizado'
   }
   return (
     <FormModal title={product ? `Editar ${product.nome}` : 'Novo produto'} onClose={onClose} onSubmit={save}>
@@ -121,6 +139,16 @@ function ProductForm({ product, onClose, onSaved }) {
       </div>
       <Field label="Ordem na lista"><Input type="number" value={f.ordem} onChange={set('ordem')} /></Field>
       {product && <label className="check"><input type="checkbox" checked={f.activo} onChange={set('activo')} />Produto activo</label>}
+      {abertas?.length > 0 && (
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="note warn">Há turnos abertos a vender {product.nome}. Pede a cada operador o número que o contador mostra <b>agora</b>: os litros até aí contam ao preço antigo e os seguintes ao preço novo.</div>
+          {abertas.map(r => (
+            <Field key={r.reading_id} label={`Contador ${r.codigo} · ${r.area}`} hint={`${r.bomba} · ${r.operador || ''} · mínimo ${n2(r.minimo)} · preço actual ${n2(r.preco_actual)}`}>
+              <Input className="num" inputMode="decimal" value={cont[r.reading_id] ?? ''} onChange={e => setCont(c => ({ ...c, [r.reading_id]: e.target.value }))} />
+            </Field>
+          ))}
+        </div>
+      )}
     </FormModal>
   )
 }

@@ -20,7 +20,7 @@ export async function shiftTotals(shiftId) {
 
 // Carrega tudo o que um turno precisa
 export async function loadShift(id) {
-  const [shift, readings, credit, other, cash, switches, services] = await Promise.all([
+  const [shift, readings, credit, other, cash, switches, services, priceChanges] = await Promise.all([
     q(supabase.from('shifts').select('*').eq('id', id).single()),
     q(supabase.from('shift_readings').select('*').eq('shift_id', id).order('id')),
     q(supabase.from('credit_sales').select('*').eq('shift_id', id).order('created_at')),
@@ -28,7 +28,10 @@ export async function loadShift(id) {
     q(supabase.from('cash_entries').select('*').eq('shift_id', id).order('created_at')),
     q(supabase.from('tank_switches').select('*, switch_readings(*)').eq('shift_id', id).order('feito_em')),
     q(supabase.from('area_services').select('*').eq('shift_id', id).order('created_at')),
+    q(supabase.from('shift_price_changes').select('*').eq('shift_id', id).order('id')),
   ])
+  // Mudanças de preço de cada mangueira (os litros depois contam ao preço novo)
+  for (const r of readings) r.mudancas = priceChanges.filter(c => c.hose_id === r.hose_id)
   const totals = shift.estado === 'aberto' ? await shiftTotals(id) : shift
   // Mangueiras pela ordem da bomba
   const hoses = byId(await getHoses())
@@ -37,5 +40,13 @@ export async function loadShift(id) {
   // Último contador registado numa troca de tanque, por mangueira
   const lastSwitch = {}
   for (const sw of switches) for (const r of sw.switch_readings || []) lastSwitch[r.hose_id] = Number(r.leitura)
-  return { shift, readings, credit, other, cash, totals, switches, lastSwitch, services }
+  return { shift, readings, credit, other, cash, totals, switches, lastSwitch, services, priceChanges }
 }
+
+// Valor de uma mangueira com as mudanças de preço do turno: litros × preço da abertura + ajustes
+export function valorLeitura(r, final) {
+  if (final == null) return null
+  const base = (final - Number(r.leitura_inicial)) * Number(r.preco)
+  return base + (r.mudancas || []).reduce((a, c) => a + Math.max(final - Number(c.leitura), 0) * (Number(c.preco_depois) - Number(c.preco_antes)), 0)
+}
+export const precoActual = (r) => r.mudancas?.length ? Number(r.mudancas[r.mudancas.length - 1].preco_depois) : Number(r.preco)

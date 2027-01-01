@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, ICONE_AREA, byId } from '../lib/refs.js'
+import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, ICONE_AREA, byId, valorLeitura, precoActual } from '../lib/refs.js'
 import SwitchTankForm from '../components/SwitchTank.jsx'
 import { getChosenArea, wantsReception } from '../Login.jsx'
 import Reception from './Reception.jsx'
@@ -493,8 +493,8 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
   const rows = useMemo(() => readings.map(r => {
     const fin = parseNum(finals[r.id])
     const litros = fin == null ? null : fin - Number(r.leitura_inicial)
-    const min = lastSwitch[r.hose_id] ?? Number(r.leitura_inicial)
-    return { ...r, fin, litros, min, valor: litros == null ? null : litros * Number(r.preco), bad: fin != null && fin < min }
+    const min = Math.max(lastSwitch[r.hose_id] ?? 0, ...(r.mudancas || []).map(c => Number(c.leitura)), Number(r.leitura_inicial))
+    return { ...r, fin, litros, min, valor: valorLeitura(r, fin), bad: fin != null && fin < min }
   }), [readings, finals, lastSwitch])
   const missing = rows.filter(r => r.fin == null)
   const bad = rows.filter(r => r.bad)
@@ -538,14 +538,15 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
         <p className="muted">Escreve o número que cada contador mostra agora.</p>
         {rows.map(r => (
           <div key={r.id} className="reading">
-            <div className="row" style={{ gap: 6 }}><span className="dot" style={{ background: prod[r.product_id]?.cor }} /><b>{hoses[r.hose_id]?.codigo}</b><span className="muted">{hoses[r.hose_id]?.bomba} · {prod[r.product_id]?.nome} · {n2(r.preco)} MT/L</span></div>
+            <div className="row" style={{ gap: 6 }}><span className="dot" style={{ background: prod[r.product_id]?.cor }} /><b>{hoses[r.hose_id]?.codigo}</b><span className="muted">{hoses[r.hose_id]?.bomba} · {prod[r.product_id]?.nome} · {n2(precoActual(r))} MT/L</span></div>
+            {r.mudancas?.map(c => <div key={c.id} className="note" style={{ padding: '6px 10px', fontSize: 13 }}>Preço mudou às {hm(c.feito_em)}: {n2(c.preco_antes)} → {n2(c.preco_depois)} MT/L. Contador nesse momento: <b className="num">{n2(c.leitura)}</b></div>)}
             <div className="row between"><span className="muted">Inicial</span><Meter value={r.leitura_inicial} size="sm" /></div>
             <Field label="Final">
               <Input className="big num" inputMode="decimal" value={finals[r.id]} placeholder={n2(r.leitura_inicial)}
                 onChange={e => setFinals(x => ({ ...x, [r.id]: e.target.value }))} onBlur={() => saveReading(r)} />
             </Field>
             {lastSwitch[r.hose_id] != null && <div className="row between"><span className="muted">Na troca de tanque</span><Meter value={lastSwitch[r.hose_id]} size="sm" /></div>}
-            {r.bad ? <div className="note err">A leitura final não pode ser menor que {n2(r.min)}{lastSwitch[r.hose_id] != null ? ' (contador na troca de tanque)' : ' (inicial)'}.</div>
+            {r.bad ? <div className="note err">A leitura final não pode ser menor que {n2(r.min)}{r.min > Number(r.leitura_inicial) ? ' (contador na troca de tanque ou na mudança de preço)' : ' (inicial)'}.</div>
               : r.litros != null && <div className="row between"><span>{lt(r.litros)}</span><b className="num">{mt(r.valor)}</b></div>}
           </div>
         ))}
