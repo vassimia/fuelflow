@@ -28,6 +28,7 @@ export const TABELAS = [
   ['app_settings', 'Dados da empresa'],
 ]
 
+const ORDEM = { switch_readings: 'switch_id' }   // tabela sem coluna id
 const CHAVE = 'ff-backup-last'
 export function ultimaCopia() { try { return localStorage.getItem(CHAVE) } catch { return null } }
 export function diasDesdeCopia() {
@@ -39,8 +40,7 @@ async function lerTudo(tabela) {
   const linhas = []
   const passo = 1000
   for (let de = 0; ; de += passo) {
-    let { data, error } = await supabase.from(tabela).select('*').order('id').range(de, de + passo - 1)
-    if (error) ({ data, error } = await supabase.from(tabela).select('*').range(de, de + passo - 1))
+    const { data, error } = await supabase.from(tabela).select('*').order(ORDEM[tabela] || 'id').range(de, de + passo - 1)
     if (error) throw new Error(`${tabela}: ${error.message}`)
     linhas.push(...data)
     if (data.length < passo) break
