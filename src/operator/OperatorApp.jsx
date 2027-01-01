@@ -6,7 +6,7 @@ import SwitchTankForm from '../components/SwitchTank.jsx'
 import { getChosenArea } from '../Login.jsx'
 import { PhotoInput, PhotoButton, AddPhotoButton, uploadRequisicao } from '../components/Photo.jsx'
 import { mt, lt, n2, hm, dt, dtt, duration, today, parseNum, METODOS_CAIXA } from '../lib/format.js'
-import { Btn, Field, Input, Select, Icon, Meter, Loading, ErrorNote, Empty, EstadoTag, Modal, useAction, useToast, confirmar } from '../components/ui.jsx'
+import { Btn, Field, Input, Select, Icon, Meter, Loading, ErrorNote, Empty, EstadoTag, Modal, useAction, useToast, confirmar, Logo } from '../components/ui.jsx'
 import { ShiftTotals, CashList } from '../components/ShiftReport.jsx'
 
 export default function OperatorApp({ profile, onLogout, onAdminMode }) {
@@ -24,7 +24,7 @@ export default function OperatorApp({ profile, onLogout, onAdminMode }) {
   return (
     <div className="op">
       <header className="op-head"><div className="op-head-in">
-        <div className="brand-mark"><i /></div>
+        <Logo size={36} title="FuelFlow" />
         <div className="title">
           <b>{data?.open ? (data.sides[data.open.side_id]?.nome || 'Turno') : profile.nome}</b>
           <small>{data?.open ? `${profile.nome} · Turno #${data.open.id} desde ${hm(data.open.aberto_em)}` : 'Sem turno aberto'}</small>

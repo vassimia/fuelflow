@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useHash } from '../lib/hooks.js'
-import { Icon } from '../components/ui.jsx'
+import { Icon, Logo } from '../components/ui.jsx'
 import Dashboard from './Dashboard.jsx'
 import Shifts from './Shifts.jsx'
 import ShiftDetail from './ShiftDetail.jsx'
@@ -52,13 +52,13 @@ export default function AdminApp({ profile, onLogout, onOperatorMode }) {
     <div className="shell">
       <div className="topbar">
         <button onClick={() => setOpen(true)} aria-label="Abrir menu"><Icon name="menu" size={22} /></button>
-        <div className="brand-mark"><i /></div>
+        <Logo size={28} />
         <b style={{ fontFamily: 'var(--font-cond)', fontSize: 19 }}>FuelFlow</b>
       </div>
       {open && <div className="backdrop" onClick={() => setOpen(false)} />}
       <aside className={`side ${open ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-mark"><i /></div>
+          <Logo size={38} title="FuelFlow" />
           <div><b>FuelFlow</b><small>Estação Quelimane</small></div>
         </div>
         {NAV.map((n, i) => n.group

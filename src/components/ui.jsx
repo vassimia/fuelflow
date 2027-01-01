@@ -78,6 +78,19 @@ export function Meter({ value, size = '' }) {
   )
 }
 
+// Logo FuelFlow: dois algarismos do contador da bomba (FF)
+export function Logo({ size = 34, title }) {
+  return (
+    <svg className="logo" width={size} height={size} viewBox="0 0 120 120" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+      <rect x="1.5" y="1.5" width="117" height="117" rx="27" fill="#152231" stroke="#3A506A" strokeWidth="3" />
+      <rect x="16" y="24" width="42" height="72" rx="7" fill="#2B3E54" />
+      <rect x="62" y="24" width="42" height="72" rx="7" fill="#F2B705" />
+      <path d="M27 38 H48 V47 H37 V55 H46 V64 H37 V82 H27 Z" fill="#FFFFFF" />
+      <path d="M73 38 H94 V47 H83 V55 H92 V64 H83 V82 H73 Z" fill="#152231" />
+    </svg>
+  )
+}
+
 export function PageHead({ title, sub, children }) {
   return (
     <div className="page-head">

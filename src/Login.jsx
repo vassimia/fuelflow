@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, q, traduzErro } from './lib/supabase.js'
-import { Field, Input, Icon } from './components/ui.jsx'
+import { Field, Input, Icon, Logo } from './components/ui.jsx'
 import { TIPOS_AREA, ICONE_AREA } from './lib/refs.js'
 
 const AREA_KEY = 'ff-area'
@@ -70,7 +70,7 @@ export default function Login() {
     <div className="login">
       <div className="login-top">
         <div className="brand">
-          <div className="brand-mark"><i /></div>
+          <Logo size={36} title="FuelFlow" />
           <div><b>FuelFlow</b><small>Gestão da bomba</small></div>
         </div>
         <small className="station">Estação de Serviço<br />Quelimane</small>
