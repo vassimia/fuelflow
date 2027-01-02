@@ -164,10 +164,10 @@ function ProductForm({ product, onClose, onSaved, custo }) {
         <Field label="Unidade" hint="L, un, balde, lata…"><Input value={f.unidade} onChange={set('unidade')} /></Field>
       </div>
       <div className="grid2">
-        <Field label={f.tipo === 'gas' ? 'Preço da recarga (troca) com IVA (MT)' : 'Preço de venda com IVA (MT)'}><Input required value={f.preco} onChange={set('preco')} inputMode="decimal" /></Field>
-        <Field label={f.tipo === 'gas' ? 'Preço de compra da recarga (MT)' : 'Preço de compra (MT)'} hint={f.tipo === 'gas' ? 'Quanto pagas ao fornecedor por cada recarga. Só o admin vê.' : 'Da factura da Petromoc. Só o admin vê. As recepções novas ficam com este preço.'}><Input value={compra} onChange={e => setCompra(e.target.value)} inputMode="decimal" /></Field>
+        <Field label={f.tipo === 'gas' ? 'Preço da troca com IVA (MT)' : 'Preço de venda com IVA (MT)'}><Input required value={f.preco} onChange={set('preco')} inputMode="decimal" /></Field>
+        <Field label={f.tipo === 'gas' ? 'Preço de compra da troca (MT)' : 'Preço de compra (MT)'} hint={f.tipo === 'gas' ? 'Quanto pagas ao fornecedor por cada troca. Só o admin vê.' : 'Da factura da Petromoc. Só o admin vê. As recepções novas ficam com este preço.'}><Input value={compra} onChange={e => setCompra(e.target.value)} inputMode="decimal" /></Field>
         {f.tipo === 'gas' && <>
-          <Field label="Preço da botija vazia (MT)" hint="Vasilhame. Cheia nova = recarga + vasilhame."><Input value={f.preco_vasilhame} onChange={set('preco_vasilhame')} inputMode="decimal" /></Field>
+          <Field label="Preço da botija vazia (MT)" hint="Vasilhame. Cheia nova = troca + vasilhame."><Input value={f.preco_vasilhame} onChange={set('preco_vasilhame')} inputMode="decimal" /></Field>
           <Field label="Preço de compra de vazia (MT)" hint="Quanto o caixa paga por uma vazia comprada a um cliente."><Input value={f.preco_compra_vazia} onChange={set('preco_compra_vazia')} inputMode="decimal" /></Field>
         </>}
         <Field label="Cor"><Input type="color" value={f.cor} onChange={set('cor')} style={{ padding: 4 }} /></Field>

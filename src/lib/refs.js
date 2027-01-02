@@ -56,7 +56,7 @@ export function valorLeitura(r, final) {
 }
 // Botijas de gás: nomes dos movimentos
 export const GAS_TIPOS = {
-  troca: 'Troca (recarga)', venda_cheia: 'Botija cheia nova', venda_vazia: 'Botija vazia vendida', compra_vazia: 'Vazia comprada',
+  troca: 'Troca', venda_cheia: 'Botija cheia nova', venda_vazia: 'Botija vazia vendida', compra_vazia: 'Vazia comprada',
   entrada_troca: 'Fornecedor: troca', entrada_nova: 'Fornecedor: botijas novas', ajuste: 'Ajuste de stock',
 }
 export const precoActual = (r) => r.mudancas?.length ? Number(r.mudancas[r.mudancas.length - 1].preco_depois) : Number(r.preco)
