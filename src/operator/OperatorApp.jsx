@@ -30,7 +30,7 @@ export default function OperatorApp({ profile, onLogout, onAdminMode }) {
   const active = opens.find(s => s.side_id === activeSide) || opens[0] || null
   const minhas = data ? Object.values(data.sides).filter(s => s.activo !== false && (profile.role === 'admin' || (profile.areas || []).includes(s.id))) : []
   const podeOutra = minhas.some(s => !opens.some(o => o.side_id === s.id))
-  const switcher = (opens.length > 1 || podeOutra) && (
+  const switcher = opens.length > 0 && (opens.length > 1 || podeOutra) && (
     <div className="area-switch" role="tablist" aria-label="Os meus turnos">
       {opens.map(o => {
         const sd = data.sides[o.side_id]
