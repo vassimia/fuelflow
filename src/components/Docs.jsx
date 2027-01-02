@@ -108,7 +108,7 @@ export function InvoiceDoc({ settings, invoice, client, sales, products }) {
 
 // Mapa mensal de vendas diárias por área (para as Finanças). A4 deitado, uma linha por dia, numa página.
 export const MAPA_COLUNAS = [
-  ['diesel', 'Diesel'], ['gasolina', 'Gasolina'], ['recauchutagem', 'Recauchutagem'], ['lavagem', 'Lavagem'], ['oleos', 'Óleos'], ['loja', 'Loja'],
+  ['diesel', 'Diesel'], ['gasolina', 'Gasolina'], ['recauchutagem', 'Recauchutagem'], ['lavagem', 'Lavagem'], ['oleos', 'Óleos'], ['gas', 'Gás'], ['loja', 'Loja'],
 ]
 export function MapaDoc({ settings, mesNome, dias, totais }) {
   const v = (x) => (x ? n2(x) : <span className="zero">–</span>)

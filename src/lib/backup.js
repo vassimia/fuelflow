@@ -11,6 +11,8 @@ export const TABELAS = [
   ['shift_readings', 'Leituras dos turnos'],
   ['cash_entries', 'Valores entregues'],
   ['other_sales', 'Outras vendas'],
+  ['gas_movements', 'Botijas de gás'],
+  ['gas_counts', 'Contagens de botijas'],
   ['area_services', 'Serviços feitos'],
   ['tank_deliveries', 'Recepções'],
   ['tank_dips', 'Medições'],

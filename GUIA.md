@@ -12,7 +12,7 @@ App de gestão da Estação de Serviço Quelimane: turnos e leituras das bombas,
 O FuelFlow v2 usa o **mesmo projecto Supabase** do app antigo (`xsvdgggdgiibqcfaozzs`), mas guarda tudo num schema separado chamado `fuelflow`. As tabelas e os dados do app antigo (schema `public`) não são tocados.
 
 1. No Supabase, abre **SQL Editor → New query**, cola o conteúdo de `supabase/schema.sql` e clica **Run**. Deve terminar com "Success".
-   Depois corre, também no SQL Editor e por esta ordem, os ficheiros da pasta `supabase/migrations/` (`002_lados.sql`, `004_tanques_activos.sql`, `005_fotos_requisicao.sql`, `006_preparar_lado_resumos.sql`, `007_go_fuel.sql`, `008_areas_servicos.sql`, `009_areas_no_login.sql`, `010_subgerente_recepcoes.sql`, `011_area_oleos.sql`, `012_clientes_pre_pagos.sql`, `013_datas_hora_mocambique.sql`, `014_mudanca_preco_turno.sql`, `015_vareta_no_fecho.sql`, `016_leitura_manual.sql`, `017_preco_compra_produto.sql`, e `003_bombas_quelimane.sql` se quiseres as 6 bombas da Estação de Quelimane já criadas).
+   Depois corre, também no SQL Editor e por esta ordem, os ficheiros da pasta `supabase/migrations/` (`002_lados.sql`, `004_tanques_activos.sql`, `005_fotos_requisicao.sql`, `006_preparar_lado_resumos.sql`, `007_go_fuel.sql`, `008_areas_servicos.sql`, `009_areas_no_login.sql`, `010_subgerente_recepcoes.sql`, `011_area_oleos.sql`, `012_clientes_pre_pagos.sql`, `013_datas_hora_mocambique.sql`, `014_mudanca_preco_turno.sql`, `015_vareta_no_fecho.sql`, `016_leitura_manual.sql`, `017_preco_compra_produto.sql`, `018_area_gas.sql`, e `003_bombas_quelimane.sql` se quiseres as 6 bombas da Estação de Quelimane já criadas).
 2. Vai a **Project Settings → Data API → Exposed schemas**, acrescenta `fuelflow` e clica **Save**.
 3. **Conta de admin.** O teu email já tem conta no Supabase por causa do app antigo. Abre `supabase/admin.sql`, troca `MUDA_ESTA_SENHA` pela senha que queres, cola no SQL Editor e clica **Run**. Entras no app com `vassim` (ou o email) e essa senha.
 4. Em **Authentication → Sign In / Providers**, **"Allow new users to sign up"** tem de estar ligado (é assim que o admin cria operadores). A confirmação por email pode ficar ligada: o app confirma sozinho as contas dos operadores.
@@ -43,6 +43,8 @@ Para testar no teu computador: copia `.env.example` para `.env`, preenche, e cor
 6. Em **Clientes → Novo cliente**: as empresas que abastecem a crédito, com o limite de crédito.
 
 ## Como funciona
+
+**Área Gás (botijas)**: cada tamanho de botija é um produto do tipo Gás, com preço da recarga (troca), preço da botija vazia (vasilhame) e preço de compra de vazia; o preço de compra da recarga ao fornecedor só o admin vê. O caixa da loja pode ter a Loja e o Gás abertos ao mesmo tempo (botões no topo do telemóvel) e cada área tem o seu fecho. No Gás regista trocas, cheias novas (recarga + vasilhame), vazias vendidas e vazias compradas (pagas com dinheiro da caixa). No fecho conta as cheias e as vazias sem ver o sistema; as diferenças aparecem no Painel e em Tanques e stock › Botijas de gás. As entradas do fornecedor (troca: entram cheias e saem vazias; ou botijas novas) são registadas pelo subgerente em Recepção › Gás ou pelo admin; o admin também faz ajustes de stock.
 
 **Mapa mensal para as Finanças**: Relatórios › Mapa mensal para as Finanças. Escolhe o mês e carrega em Imprimir mapa (A4 deitado, uma página): uma linha por dia com diesel e gasolina (litros e valor), recauchutagem, lavagem, óleos, loja e total, e o total do mês de cada área. Também em CSV.
 

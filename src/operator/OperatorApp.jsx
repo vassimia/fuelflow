@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, ICONE_AREA, byId, valorLeitura, precoActual } from '../lib/refs.js'
+import { loadShift, getHoses, getProducts, getClients, getSides, getTanks, getServiceTypes, TIPOS_AREA, ICONE_AREA, byId, valorLeitura, precoActual, GAS_TIPOS } from '../lib/refs.js'
 import SwitchTankForm from '../components/SwitchTank.jsx'
 import { getChosenArea, wantsReception } from '../Login.jsx'
 import Reception from './Reception.jsx'
@@ -15,7 +15,7 @@ const avisoRecepcao = { feito: false }
 export default function OperatorApp({ profile, onLogout, onAdminMode }) {
   const { data, loading, error, reload } = useData(async () => {
     const [open, hoses, products, clients, history, sides, tanks, serviceTypes] = await Promise.all([
-      q(supabase.from('shifts').select('*').eq('operador_id', profile.id).eq('estado', 'aberto').maybeSingle()),
+      q(supabase.from('shifts').select('*').eq('operador_id', profile.id).eq('estado', 'aberto').order('aberto_em')),
       getHoses(), getProducts(), getClients(),
       q(supabase.from('shifts').select('*').eq('operador_id', profile.id).neq('estado', 'aberto').order('aberto_em', { ascending: false }).limit(8)),
       getSides(), getTanks(), getServiceTypes(),
@@ -23,6 +23,23 @@ export default function OperatorApp({ profile, onLogout, onAdminMode }) {
     return { open, hoses, products, clients, history, sides: byId(sides), tanks, serviceTypes }
   }, [profile.id])
   const [done, setDone] = useState(null)
+  // Pode haver vários turnos abertos ao mesmo tempo (ex.: Loja e Gás com o mesmo caixa)
+  const [activeSide, setActiveSide] = useState(() => getChosenArea())
+  const [starting, setStarting] = useState(false)
+  const opens = data?.open || []
+  const active = opens.find(s => s.side_id === activeSide) || opens[0] || null
+  const minhas = data ? Object.values(data.sides).filter(s => s.activo !== false && (profile.role === 'admin' || (profile.areas || []).includes(s.id))) : []
+  const podeOutra = minhas.some(s => !opens.some(o => o.side_id === s.id))
+  const switcher = (opens.length > 1 || podeOutra) && (
+    <div className="area-switch" role="tablist" aria-label="Os meus turnos">
+      {opens.map(o => {
+        const sd = data.sides[o.side_id]
+        return <button key={o.id} role="tab" aria-selected={!starting && active?.id === o.id} className={!starting && active?.id === o.id ? 'on' : ''}
+          onClick={() => { setStarting(false); setActiveSide(o.side_id) }}><Icon name={ICONE_AREA[sd?.tipo] || 'pump'} size={16} />{sd?.nome}</button>
+      })}
+      {podeOutra && <button className={`add ${starting ? 'on' : ''}`} onClick={() => setStarting(true)}><Icon name="plus" size={16} />Abrir outra área</button>}
+    </div>
+  )
   const podeReceber = profile.role === 'subgerente' || profile.role === 'admin'
   const [recepcao, setRecepcao] = useState(() => wantsReception() && podeReceber)
   const toastMsg = useToast()
@@ -35,8 +52,8 @@ export default function OperatorApp({ profile, onLogout, onAdminMode }) {
       <header className="op-head"><div className="op-head-in">
         <Logo size={36} title="FuelFlow" />
         <div className="title">
-          <b>{recepcao ? 'Recepção de combustível' : data?.open ? (data.sides[data.open.side_id]?.nome || 'Turno') : profile.nome}</b>
-          <small>{data?.open ? `${profile.nome} · Turno #${data.open.id} desde ${hm(data.open.aberto_em)}` : 'Sem turno aberto'}</small>
+          <b>{recepcao ? 'Recepção' : active && !starting ? (data.sides[active.side_id]?.nome || 'Turno') : profile.nome}</b>
+          <small>{active && !starting ? `${profile.nome} · Turno #${active.id} desde ${hm(active.aberto_em)}` : opens.length ? `${opens.length} turno${opens.length > 1 ? 's' : ''} aberto${opens.length > 1 ? 's' : ''}` : 'Sem turno aberto'}</small>
         </div>
         <div className="spacer" />
         {podeReceber && <button className={`icon-btn ${recepcao ? 'on' : ''}`} onClick={() => setRecepcao(r => !r)} aria-pressed={recepcao} aria-label="Recepção"><Icon name="tank" /><span>Recepção</span></button>}
@@ -46,14 +63,15 @@ export default function OperatorApp({ profile, onLogout, onAdminMode }) {
       {recepcao ? <Reception onBack={() => setRecepcao(false)} />
         : loading && !data ? <Loading /> : error ? <div className="op-body"><ErrorNote error={error} onRetry={reload} /></div>
         : done ? <ClosedScreen shift={done} side={data.sides[done.side_id]?.nome} tipo={data.sides[done.side_id]?.tipo} onOk={() => { setDone(null); reload() }} />
-        : data.open ? <OpenShift shiftId={data.open.id} refs={data} reloadRefs={reload} onClosed={(s) => setDone(s)} />
-        : <StartShift refs={data} history={data.history} onOpened={reload}  />}
+        : active && !starting ? <OpenShift key={active.id} shiftId={active.id} refs={data} reloadRefs={reload} onClosed={(s) => setDone(s)} switcher={switcher} />
+        : <StartShift refs={data} history={data.history} switcher={switcher} onCancel={opens.length ? () => setStarting(false) : null}
+            onOpened={(side) => { setStarting(false); setActiveSide(side); reload() }} />}
     </div>
   )
 }
 
 // ---------------------------------------------------------------- Abrir turno
-function StartShift({ refs, history, onOpened }) {
+function StartShift({ refs, history, onOpened, onCancel, switcher }) {
   const act = useAction()
   const prod = byId(refs.products)
   const status = useData(() => q(supabase.rpc('side_status')), [])
@@ -74,20 +92,22 @@ function StartShift({ refs, history, onOpened }) {
     setBusy(true)
     const ok = await act(() => q(supabase.rpc('open_shift', { p_side_id: side })), `Turno aberto: ${chosen?.nome}`)
     setBusy(false)
-    if (ok) onOpened()
+    if (ok) onOpened(side)
     else status.reload()
   }
 
   return (
     <>
       <div className="op-body">
-        <div className="op-title"><h1>Abrir turno</h1><p className="muted">Confirma a área e os contadores, depois abre o turno.</p></div>
+        {switcher}
+        <div className="op-title"><h1>{onCancel ? 'Abrir outra área' : 'Abrir turno'}</h1><p className="muted">{onCancel ? 'Podes ter a Loja e o Gás abertos ao mesmo tempo. Cada área tem o seu fecho.' : 'Confirma a área e os contadores, depois abre o turno.'}</p></div>
         <ErrorNote error={status.error} onRetry={status.reload} />
         {semAcesso && <div className="note warn">Não tens autorização para trabalhar na área escolhida no login. Escolhe uma das tuas áreas.</div>}
         {status.loading && !status.data ? <Loading /> : sides.length === 0 ? <Empty title="Não tens áreas autorizadas">Pede ao administrador para te dar acesso a uma área.</Empty> : (
           <div className="stack" style={{ gap: 10 }} role="radiogroup" aria-label="Área">
             {sides.map(s => {
               const ocupado = !!s.turno_id
+              if (onCancel && s.meu) return null
               return (
                 <label key={s.side_id} className={`hose-pick ${side === s.side_id ? 'on' : ''} ${ocupado ? 'busy' : ''}`}>
                   <input type="radio" name="lado" disabled={ocupado} checked={side === s.side_id} onChange={() => setSide(s.side_id)} />
@@ -143,7 +163,7 @@ function StartShift({ refs, history, onOpened }) {
 }
 
 // ---------------------------------------------------------------- Turno aberto
-function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
+function OpenShift({ shiftId, refs, reloadRefs, onClosed, switcher }) {
   const [tab, setTab] = useState(null)
   const [troca, setTroca] = useState(false)
   const { data, loading, error, reload } = useData(() => loadShift(shiftId), [shiftId])
@@ -158,6 +178,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
     ? [['credito', 'Crédito', data.credit.length], ['fecho', 'Fecho']]
     : tipo === 'loja' ? [['loja', 'Vendas'], ['fecho', 'Fecho']]
     : tipo === 'oleos' ? [['oleos', 'Vendas', data.other.length], ['fecho', 'Fecho']]
+    : tipo === 'gas' ? [['gas', 'Botijas', data.gas.length], ['fecho', 'Fecho']]
     : [['servicos', 'Serviços', data.services.length], ['fecho', 'Fecho']]
   const cur = tab && tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   // Tanques a trabalhar neste lado que estão perto do fim (nível mínimo, ou lastro + 500 L)
@@ -172,6 +193,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
 
   return (
     <div className="op-body" style={{ paddingTop: 6 }}>
+      {switcher}
       <div className="op-sticky">
         <div className="seg" role="tablist">
           {tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={cur === k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{n > 0 && <span className="count">{n}</span>}</button>)}
@@ -189,6 +211,7 @@ function OpenShift({ shiftId, refs, reloadRefs, onClosed }) {
       {cur === 'loja' && <ShopTab {...ctx} />}
       {cur === 'oleos' && <OtherTab {...ctx} oleos />}
       {cur === 'servicos' && <ServicesTab {...ctx} />}
+      {cur === 'gas' && <GasTab {...ctx} />}
       {cur === 'fecho' && <CloseTab {...ctx} onClosed={onClosed} />}
       {bombas && haTrocas && <Btn variant="secondary" icon="tank" onClick={() => setTroca(true)}>Trocar tanque (tanque chegou ao lastro)</Btn>}
       {troca && <SwitchTankForm productId={typeof troca === 'number' ? troca : undefined} sideId={data.shift.side_id} sideName={refs.sides[data.shift.side_id]?.nome} shiftId={shiftId}
@@ -485,9 +508,113 @@ function ServiceForm({ shift, tipo, types, services, onClose, onSaved }) {
   )
 }
 
+// ---------------------------------------------------------------- Gás: botijas
+const GAS_OPS = [
+  ['troca', 'Troca', 'O cliente traz a vazia e leva uma cheia', (p) => Number(p.preco)],
+  ['venda_cheia', 'Cheia nova', 'Gás + botija (sem trazer vazia)', (p) => Number(p.preco) > 0 && Number(p.preco_vasilhame) > 0 ? Number(p.preco) + Number(p.preco_vasilhame) : 0],
+  ['venda_vazia', 'Vender vazia', 'Só a botija, sem gás', (p) => Number(p.preco_vasilhame)],
+  ['compra_vazia', 'Comprar vazia', 'Pagas ao cliente com dinheiro da caixa', (p) => Number(p.preco_compra_vazia)],
+]
+
+function GasTab({ shift, gas, prod, refs, reload }) {
+  const act = useAction()
+  const botijas = refs.products.filter(p => p.activo && p.tipo === 'gas')
+  const [pid, setPid] = useState(botijas[0]?.id || null)
+  const [op, setOp] = useState('troca')
+  const [qtd, setQtd] = useState('1')
+  const [busy, setBusy] = useState(false)
+  if (!botijas.length) return <Empty title="Sem botijas na tabela">O administrador regista as botijas em Configuração › Produtos e preços, com o tipo Gás.</Empty>
+  const p = botijas.find(x => x.id === pid) || botijas[0]
+  const opInfo = GAS_OPS.find(o => o[0] === op)
+  const preco = opInfo[3](p)
+  const n = Math.round(parseNum(qtd) || 0)
+  const total = n * preco
+  const paga = op === 'compra_vazia'
+  const liquido = gas.reduce((a, m) => a + Number(m.valor), 0)
+  const porBotija = botijas.map(b => {
+    const ms = gas.filter(m => m.product_id === b.id)
+    return { b, cheias: -ms.reduce((a, m) => a + Math.min(m.cheias, 0), 0), vazias: ms.reduce((a, m) => a + m.vazias, 0) }
+  }).filter(x => x.cheias || x.vazias)
+
+  async function registar(e) {
+    e.preventDefault()
+    if (!n || n <= 0 || !preco) return
+    setBusy(true)
+    const ok = await act(() => q(supabase.from('gas_movements').insert({ shift_id: shift.id, product_id: p.id, tipo: op, quantidade: n })),
+      paga ? `Compra registada: paga ${mt(total)}` : `${opInfo[1]} registada: ${mt(total)}`)
+    setBusy(false)
+    if (ok) { setQtd('1'); reload() }
+  }
+  const apagar = (m) => confirmar(`Apagar ${GAS_TIPOS[m.tipo]}: ${m.quantidade} × ${prod[m.product_id]?.nome} (${mt(m.valor)})?`) &&
+    act(() => q(supabase.from('gas_movements').delete().eq('id', m.id)), 'Apagado').then(ok => ok && reload())
+
+  return (
+    <>
+      <form className="panel panel-body stack" onSubmit={registar}>
+        <div className="field">
+          <span>Botija</span>
+          <div className="prod-pick" role="radiogroup" aria-label="Botija">
+            {botijas.map(b => (
+              <button type="button" key={b.id} role="radio" aria-checked={p.id === b.id} className={`prod-btn svc ${p.id === b.id ? 'on' : ''}`} onClick={() => setPid(b.id)}>
+                <span>{b.nome}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span>Operação</span>
+          <div className="gas-ops" role="radiogroup" aria-label="Operação">
+            {GAS_OPS.map(([k, l, d, f]) => {
+              const v = f(p)
+              return (
+                <button type="button" key={k} role="radio" aria-checked={op === k} className={`gas-op ${op === k ? 'on' : ''} ${k === 'compra_vazia' ? 'out' : ''}`} onClick={() => setOp(k)}>
+                  <b>{l}</b><small>{d}</small><span className="num">{v ? mt(v) : 'sem preço'}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <Field label="Quantidade">
+          <div className="stepper">
+            <button type="button" aria-label="Menos" onClick={() => setQtd(String(Math.max(1, n - 1)))}>−</button>
+            <Input className="big num" inputMode="numeric" value={qtd} onChange={e => setQtd(e.target.value)} aria-label="Quantidade de botijas" />
+            <button type="button" aria-label="Mais" onClick={() => setQtd(String(n + 1))}>+</button>
+          </div>
+        </Field>
+        {!preco && <div className="note warn">Esta operação ainda não tem preço para {p.nome}. Pede ao administrador para o pôr na tabela.</div>}
+        {preco > 0 && <div className={`kv total ${paga ? 'neg' : ''}`}><span>{paga ? 'Pagas ao cliente' : 'O cliente paga'} · {n} × {n2(preco)}</span><span className="num">{mt(total)}</span></div>}
+        <Btn big disabled={busy || !preco || n <= 0} onClick={registar}>{busy ? 'A guardar…' : paga ? 'Registar compra da vazia' : `Registar ${opInfo[1].toLowerCase()}`}</Btn>
+      </form>
+
+      {gas.length === 0 ? <Empty title="Nada registado neste turno">Regista cada troca, venda ou compra de botijas.</Empty> : (
+        <section className="panel">
+          <div className="panel-head"><h3>Neste turno</h3><div className="spacer" /><b className="num">{mt(liquido)}</b></div>
+          {porBotija.length > 0 && <div className="panel-body muted" style={{ fontSize: 14, paddingTop: 0 }}>
+            {porBotija.map(x => <div key={x.b.id}>{x.b.nome}: saíram {x.cheias} cheia{x.cheias === 1 ? '' : 's'}, {x.vazias >= 0 ? `entraram ${x.vazias}` : `saíram ${-x.vazias}`} vazia{Math.abs(x.vazias) === 1 ? '' : 's'}</div>)}
+          </div>}
+          <table className="t"><tbody>{gas.slice().reverse().map(m => (
+            <tr key={m.id}>
+              <td><b>{m.quantidade} × {prod[m.product_id]?.nome}</b><div className="muted" style={{ fontSize: 13 }}>{GAS_TIPOS[m.tipo]} · {hm(m.created_at)}</div></td>
+              <td className={`right num ${Number(m.valor) < 0 ? 'neg' : ''}`}><b>{mt(m.valor)}</b></td>
+              <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar(m)}>✕</button></td>
+            </tr>
+          ))}</tbody></table>
+        </section>
+      )}
+    </>
+  )
+}
+
 // ---------------------------------------------------------------- Fecho
 function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed, switches, lastSwitch, refs, tipo, tanksToDip }) {
   const bombas = tipo === 'combustivel'
+  // Gás: contagem das botijas no fecho (sem ver o que o sistema espera)
+  const botijas = tipo === 'gas' ? refs.products.filter(p => p.activo && p.tipo === 'gas') : []
+  const chaveGas = `ff-botijas-${shift.id}`
+  const [contagem, setContagem] = useState(() => { try { return JSON.parse(localStorage.getItem(chaveGas) || '{}') } catch { return {} } })
+  const setC = (id, k, v) => setContagem(x => { const n = { ...x, [id]: { ...(x[id] || {}), [k]: v } }; try { localStorage.setItem(chaveGas, JSON.stringify(n)) } catch {} return n })
+  const inteiro = (v) => { const n = parseNum(v); return n != null && n >= 0 && Number.isInteger(n) ? n : null }
+  const faltaContar = botijas.filter(b => inteiro(contagem[b.id]?.cheias) == null || inteiro(contagem[b.id]?.vazias) == null)
   const act = useAction()
   const [finals, setFinals] = useState(() => Object.fromEntries(readings.map(r => [r.id, r.leitura_final == null ? '' : String(r.leitura_final)])))
   const [manuais, setManuais] = useState(() => Object.fromEntries(readings.map(r => [r.id, r.manual_final == null ? '' : String(r.manual_final)])))
@@ -556,12 +683,15 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
     setBusy(true)
     for (const r of readings) { if (!(await saveReading(r)) || !(await saveManual(r))) { setBusy(false); return } }
     const dips = tanquesVareta.map(t => ({ tank_id: t.tank_id, nivel: parseNum(vareta[t.tank_id]) })).filter(d => d.nivel != null)
-    const ok = await act(() => q(tanquesVareta.length
+    const counts = botijas.map(b => ({ product_id: b.id, cheias: inteiro(contagem[b.id]?.cheias), vazias: inteiro(contagem[b.id]?.vazias) }))
+    const ok = await act(() => q(tipo === 'gas'
+      ? supabase.rpc('close_shift_gas', { p_shift_id: shift.id, p_counts: counts })
+      : tanquesVareta.length
       ? supabase.rpc('close_shift_with_dips', { p_shift_id: shift.id, p_dips: dips })
       : supabase.rpc('close_shift', { p_shift_id: shift.id })))
     setBusy(false)
     if (ok) {
-      try { localStorage.removeItem(chaveVareta) } catch {}
+      try { localStorage.removeItem(chaveVareta); localStorage.removeItem(chaveGas) } catch {}
       const s = await q(supabase.from('shifts').select('*').eq('id', shift.id).single()).catch(() => ({ ...shift, ...live }))
       onClosed(s)
     }
@@ -629,8 +759,24 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
         </section>
       )}
 
+      {botijas.length > 0 && (
+        <section className="stack" style={{ gap: 10 }}>
+          <h2>1. Contagem das botijas</h2>
+          <p className="muted">Conta as botijas que estão na loja agora: as cheias e as vazias de cada tamanho.</p>
+          {botijas.map(b => (
+            <div key={b.id} className="reading">
+              <b>{b.nome}</b>
+              <div className="grid2">
+                <Field label={`Cheias ${b.nome}`}><Input className="big num" inputMode="numeric" value={contagem[b.id]?.cheias ?? ''} onChange={e => setC(b.id, 'cheias', e.target.value)} placeholder="0" /></Field>
+                <Field label={`Vazias ${b.nome}`}><Input className="big num" inputMode="numeric" value={contagem[b.id]?.vazias ?? ''} onChange={e => setC(b.id, 'vazias', e.target.value)} placeholder="0" /></Field>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section className="stack" style={{ gap: 10 }}>
-        <h2>{bombas ? (tanquesVareta.length ? '3. ' : '2. ') : '1. '}Valores entregues</h2>
+        <h2>{bombas ? (tanquesVareta.length ? '3. ' : '2. ') : botijas.length ? '2. ' : '1. '}Valores entregues</h2>
         <p className="muted">Numerário, M-Pesa, e-Mola, POS e Go Fuel recebidos, e despesas pagas com dinheiro da caixa.</p>
         <form className="panel panel-body stack" onSubmit={addCash}>
           <div className="grid2">
@@ -648,13 +794,13 @@ function CloseTab({ shift, readings, cash, totals, prod, hoses, reload, onClosed
       </section>
 
       <section className="stack" style={{ gap: 10 }}>
-        <h2>{bombas ? (tanquesVareta.length ? '4. ' : '3. ') : '2. '}Resumo</h2>
+        <h2>{bombas ? (tanquesVareta.length ? '4. ' : '3. ') : botijas.length ? '3. ' : '2. '}Resumo</h2>
         <div className="panel panel-body"><ShiftTotals totals={live} tipo={tipo} /></div>
       </section>
 
       <div className="op-foot"><div>
-        <Btn big disabled={busy || missing.length > 0 || bad.length > 0 || (bombas && (faltaManual.length > 0 || rows.some(r => r.manBad))) || faltaVareta.length > 0 || varetaMal.length > 0} onClick={() => setConfirm(true)}>
-          {missing.length ? `Falta a leitura de ${missing.length} mangueira${missing.length > 1 ? 's' : ''}` : bombas && faltaManual.length ? `Falta a leitura manual de ${faltaManual.length} mangueira${faltaManual.length > 1 ? 's' : ''}` : faltaVareta.length ? `Falta a vareta de ${faltaVareta.length} tanque${faltaVareta.length > 1 ? 's' : ''}` : 'Fechar turno'}
+        <Btn big disabled={busy || missing.length > 0 || bad.length > 0 || (bombas && (faltaManual.length > 0 || rows.some(r => r.manBad))) || faltaVareta.length > 0 || varetaMal.length > 0 || faltaContar.length > 0} onClick={() => setConfirm(true)}>
+          {missing.length ? `Falta a leitura de ${missing.length} mangueira${missing.length > 1 ? 's' : ''}` : bombas && faltaManual.length ? `Falta a leitura manual de ${faltaManual.length} mangueira${faltaManual.length > 1 ? 's' : ''}` : faltaVareta.length ? `Falta a vareta de ${faltaVareta.length} tanque${faltaVareta.length > 1 ? 's' : ''}` : faltaContar.length ? `Falta contar: ${faltaContar.map(b => b.nome).join(', ')}` : 'Fechar turno'}
         </Btn>
       </div></div>
 

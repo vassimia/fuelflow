@@ -41,7 +41,7 @@ export const METODOS_CAIXA = {
 export const METODOS_PAG = {
   transferencia: 'Transferência', numerario: 'Numerário', cheque: 'Cheque', mpesa: 'M-Pesa', emola: 'e-Mola', pos: 'POS / cartão', outro: 'Outro',
 }
-export const TIPOS_PRODUTO = { combustivel: 'Combustível', lubrificante: 'Lubrificante', outro: 'Outro' }
+export const TIPOS_PRODUTO = { combustivel: 'Combustível', lubrificante: 'Lubrificante', gas: 'Gás (botija)', outro: 'Outro' }
 
 export function parseNum(v) {
   if (v === '' || v == null) return null

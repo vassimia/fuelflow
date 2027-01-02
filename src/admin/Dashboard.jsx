@@ -21,10 +21,12 @@ export default function Dashboard({ go }) {
       getSettings(),
       q(supabase.from('tank_deliveries').select('id').is('preco_custo', null).gte('data', addDays(today(), -90))),
     ])
+    const gasDif = await q(supabase.from('gas_counts').select('shift_id, product_id, dif_cheias, dif_vazias').gte('created_at', dayStart(addDays(today(), -3)))
+      .or('dif_cheias.neq.0,dif_vazias.neq.0')).catch(() => [])
     const ids = recent.map(s => s.id)
     const readings = ids.length ? await q(supabase.from('shift_readings').select('shift_id, hose_id, product_id, litros, valor, manual_dif').in('shift_id', ids)) : []
     const hosesAll = byId(await getHoses())
-    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides, dips, hosesAll, semPreco, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
+    return { products, tanks, profiles: byId(profiles), balances, openShifts, recent, readings, monthShifts, sides, dips, hosesAll, semPreco, gasDif, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
   })
 
   if (loading && !data) return <Loading />
@@ -83,6 +85,9 @@ export default function Dashboard({ go }) {
           <div className="note warn tank-warn"><Icon name="alert" /><div style={{ flex: 1 }}><b>Manual e electrónico não batem ({data.tolManual} L):</b> {fora.map(r => `${data.hosesAll[r.hose_id]?.codigo} turno #${r.shift_id} ${Number(r.manual_dif) > 0 ? '+' : ''}${lt(r.manual_dif)}`).join(' · ')}</div><Btn small onClick={() => go('turnos/' + fora[0].shift_id)}>Ver turno</Btn></div>
         )
       })()}
+      {data.gasDif.length > 0 && (
+        <div className="note err tank-warn"><Icon name="gas" /><div style={{ flex: 1 }}><b>Botijas de gás não batem no fecho:</b> {data.gasDif.map(c => `${prodById[c.product_id]?.nome} turno #${c.shift_id}${c.dif_cheias ? ` cheias ${c.dif_cheias > 0 ? '+' : ''}${c.dif_cheias}` : ''}${c.dif_vazias ? ` vazias ${c.dif_vazias > 0 ? '+' : ''}${c.dif_vazias}` : ''}`).join(' · ')}</div><Btn small onClick={() => go('turnos/' + data.gasDif[0].shift_id)}>Ver turno</Btn></div>
+      )}
       {data.semPreco.length > 0 && (
         <div className="note warn tank-warn"><Icon name="tank" /><div style={{ flex: 1 }}><b>{data.semPreco.length === 1 ? '1 recepção de combustível' : `${data.semPreco.length} recepções de combustível`} sem preço de compra.</b> Sem o preço, a margem do combustível fica incompleta.</div><Btn small onClick={() => go('stock')}>Pôr preços</Btn></div>
       )}

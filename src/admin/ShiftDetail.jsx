@@ -1,6 +1,6 @@
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
-import { loadShift, getHoses, getProducts, getClients, getProfiles, getSides, getTanks, byId, getSettings } from '../lib/refs.js'
+import { loadShift, getHoses, getProducts, getClients, getProfiles, getSides, getTanks, byId, getSettings, GAS_TIPOS } from '../lib/refs.js'
 import { mt, lt, n2, dtt, hm, duration, parseNum, METODOS_CAIXA } from '../lib/format.js'
 import { Loading, ErrorNote, Btn, EstadoTag, useAction, confirmar, printDoc, VaretaDif } from '../components/ui.jsx'
 import { ShiftReadings, ShiftTotals, CashList } from '../components/ShiftReport.jsx'
@@ -11,7 +11,9 @@ export default function ShiftDetail({ id, go }) {
   const { data, loading, error, reload } = useData(async () => {
     const [s, hoses, products, clients, profiles, sides, tanks, dips, settings] = await Promise.all([loadShift(id), getHoses(), getProducts(), getClients(), getProfiles(), getSides(), getTanks(),
       q(supabase.from('tank_dips').select('*').eq('shift_id', id).order('id')), getSettings()])
-    return { ...s, hoses: byId(hoses), products: byId(products), clients: byId(clients), profiles: byId(profiles), sides: byId(sides), tanks: byId(tanks), dips, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
+    const gasCounts = s.gas.length || (await q(supabase.from('sides').select('tipo').eq('id', s.shift.side_id).single())).tipo === 'gas'
+      ? await q(supabase.from('gas_counts').select('*').eq('shift_id', id).order('id')) : []
+    return { ...s, gasCounts, hoses: byId(hoses), products: byId(products), clients: byId(clients), profiles: byId(profiles), sides: byId(sides), tanks: byId(tanks), dips, tol: Number(settings?.tolerancia_vareta ?? 50), tolManual: Number(settings?.tolerancia_manual ?? 2) }
   }, [id])
 
   if (loading && !data) return <Loading />
@@ -85,6 +87,38 @@ export default function ShiftDetail({ id, go }) {
                 </tr>
               ))}</tbody>
             </table></div>
+          </section>
+        )}
+
+        {(tipo === 'gas' || data.gas.length > 0) && (
+          <section className="panel">
+            <div className="panel-head"><h2>Botijas de gás</h2><div className="spacer" /><b className="num">{data.gas.length} · {mt(data.gas.reduce((a, m) => a + Number(m.valor), 0))}</b></div>
+            {data.gas.length === 0 ? <div className="panel-body muted">Nada registado.</div> : <div className="table-wrap"><table className="t">
+              <thead><tr><th>Hora</th><th>Botija</th><th>Movimento</th><th className="right">Qtd.</th><th className="right">Preço</th><th className="right">Valor</th><th /></tr></thead>
+              <tbody>{data.gas.map(m => (
+                <tr key={m.id}>
+                  <td className="num">{hm(m.created_at)}</td><td><b>{products[m.product_id]?.nome}</b></td><td>{GAS_TIPOS[m.tipo]}</td>
+                  <td className="right num">{m.quantidade}</td><td className="right num">{n2(m.preco_unit)}</td>
+                  <td className={`right num ${Number(m.valor) < 0 ? 'neg' : ''}`}><b>{mt(m.valor)}</b></td>
+                  <td style={{ width: 40 }}>{aberto && <button className="x" aria-label="Apagar" onClick={() => apagar('gas_movements', m, 'este movimento')}>✕</button>}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>}
+          </section>
+        )}
+        {data.gasCounts.length > 0 && (
+          <section className="panel">
+            <div className="panel-head"><h2>Contagem das botijas no fecho</h2></div>
+            <table className="t">
+              <thead><tr><th>Botija</th><th className="right">Cheias (contadas / sistema)</th><th className="right">Vazias (contadas / sistema)</th></tr></thead>
+              <tbody>{data.gasCounts.map(c => (
+                <tr key={c.id}>
+                  <td><b>{products[c.product_id]?.nome}</b></td>
+                  <td className="right num">{c.cheias_contadas} / {c.cheias_sistema} {c.dif_cheias ? <span className="tag red">{c.dif_cheias > 0 ? '+' : ''}{c.dif_cheias}</span> : <span className="pos">certo</span>}</td>
+                  <td className="right num">{c.vazias_contadas} / {c.vazias_sistema} {c.dif_vazias ? <span className="tag red">{c.dif_vazias > 0 ? '+' : ''}{c.dif_vazias}</span> : <span className="pos">certo</span>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
           </section>
         )}
 
@@ -181,7 +215,7 @@ export default function ShiftDetail({ id, go }) {
   )
 }
 
-function ShiftDoc({ shift, readings, credit, other, cash, totals, hoses, products, clients, operador, lado, services = [] }) {
+function ShiftDoc({ shift, readings, credit, other, cash, totals, hoses, products, clients, operador, lado, services = [], gas = [], gasCounts = [] }) {
   return (
     <div className="doc">
       <div className="doc-head"><div><h1>Fecho de turno #{shift.id} — {lado}</h1><div>{operador}</div></div>
@@ -193,6 +227,10 @@ function ShiftDoc({ shift, readings, credit, other, cash, totals, hoses, product
           <td className="r">{n2(r.leitura_inicial)}</td><td className="r">{n2(r.leitura_final)}</td><td className="r">{n2(r.litros)}</td><td className="r">{n2(r.preco)}</td><td className="r">{n2(r.valor)}</td></tr>)}</tbody></table>}
       {credit.length > 0 && <table><thead><tr><th>Crédito — cliente</th><th>Req.</th><th>Matrícula</th><th className="r">Qtd</th><th className="r">Total</th></tr></thead>
         <tbody>{credit.map(c => <tr key={c.id}><td>{clients[c.client_id]?.nome}</td><td>{c.requisicao}</td><td>{c.matricula}</td><td className="r">{n2(c.quantidade)} {products[c.product_id]?.nome}</td><td className="r">{n2(c.total)}</td></tr>)}</tbody></table>}
+      {gas.length > 0 && <table><thead><tr><th>Hora</th><th>Botija</th><th>Movimento</th><th className="r">Qtd</th><th className="r">Preço</th><th className="r">Valor</th></tr></thead>
+        <tbody>{gas.map(m => <tr key={m.id}><td>{hm(m.created_at)}</td><td>{products[m.product_id]?.nome}</td><td>{GAS_TIPOS[m.tipo]}</td><td className="r">{m.quantidade}</td><td className="r">{n2(m.preco_unit)}</td><td className="r">{n2(m.valor)}</td></tr>)}</tbody></table>}
+      {gasCounts.length > 0 && <table><thead><tr><th>Contagem no fecho</th><th className="r">Cheias</th><th className="r">Sistema</th><th className="r">Vazias</th><th className="r">Sistema</th></tr></thead>
+        <tbody>{gasCounts.map(c => <tr key={c.id}><td>{products[c.product_id]?.nome}</td><td className="r">{c.cheias_contadas}</td><td className="r">{c.cheias_sistema}</td><td className="r">{c.vazias_contadas}</td><td className="r">{c.vazias_sistema}</td></tr>)}</tbody></table>}
       {other.length > 0 && <table><thead><tr><th>Outras vendas</th><th className="r">Qtd</th><th className="r">Total</th></tr></thead>
         <tbody>{other.map(o => <tr key={o.id}><td>{products[o.product_id]?.nome}</td><td className="r">{n2(o.quantidade)}</td><td className="r">{n2(o.total)}</td></tr>)}</tbody></table>}
       <table><thead><tr><th>Valores entregues</th><th className="r">Valor</th></tr></thead>

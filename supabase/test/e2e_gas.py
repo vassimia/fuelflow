@@ -1,0 +1,162 @@
+import re, os, subprocess
+from playwright.sync_api import sync_playwright, expect
+
+# Corre depois de e2e_completo.py (utilizadores vassim, carlos já existem)
+BASE = 'http://127.0.0.1:5173'
+SHOTS = '/home/claude/stack/shots_gas'
+os.makedirs(SHOTS, exist_ok=True)
+errors = []
+def shot(page, name): page.screenshot(path=f'{SHOTS}/{name}.png', full_page=True)
+def toast(page, text): expect(page.locator('.toast').filter(has_text=text).first).to_be_visible(timeout=10000)
+def watch(page, tag):
+    page.on('console', lambda m: m.type == 'error' and 'fonts.g' not in m.text and errors.append(tag + ' ' + m.text))
+    page.on('pageerror', lambda e: errors.append(tag + ' PAGEERROR ' + str(e)))
+    page.on('dialog', lambda d: d.accept())
+def sql(s):
+    return subprocess.run(['su', 'postgres', '-c', f'psql -qtAX -d ffstack -c "{s}"'], capture_output=True, text=True).stdout.strip()
+passos = 0
+def passo(t):
+    global passos; passos += 1; print('✓', t, flush=True)
+
+# o caixa da loja (carlos, subgerente) trabalha na Loja e no Gás
+sql("update fuelflow.profiles set areas = array(select id from fuelflow.sides where tipo in ('loja','gas')) where username = 'carlos'")
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    ctx = b.new_context(viewport={'width': 1360, 'height': 900})
+    ad = ctx.new_page(); watch(ad, 'ADM')
+    ad.goto(BASE); ad.get_by_role('button', name='Entrar na administração').click()
+    ad.get_by_label('Email ou nome de utilizador').fill('vassim'); ad.get_by_label('Senha').fill('teste123')
+    ad.get_by_role('button', name='Entrar').click()
+    expect(ad.get_by_role('heading', name='Painel')).to_be_visible(timeout=15000)
+
+    # 1. Botija na tabela de produtos
+    ad.goto(BASE + '/#/config/produtos')
+    ad.get_by_role('button', name='Novo produto').click()
+    m = ad.locator('.modal')
+    m.get_by_label('Nome').fill('Gás 11 kg')
+    m.get_by_label('Tipo').select_option('gas')
+    m.get_by_label('Preço da recarga (troca) com IVA (MT)').fill('1500')
+    m.get_by_label('Preço de compra da recarga (MT)').fill('1200')
+    m.get_by_label('Preço da botija vazia (MT)').fill('2500')
+    m.get_by_label('Preço de compra de vazia (MT)').fill('1800')
+    shot(ad, 'G01_produto')
+    m.get_by_role('button', name=re.compile('Guardar')).click(); toast(ad, 'Produto criado')
+    row = ad.locator('tbody tr', has_text='Gás 11 kg').first
+    expect(row).to_contain_text('Gás (botija)'); expect(row).to_contain_text('vasilhame 2 500,00')
+    expect(row).to_contain_text('300,00')  # margem da recarga
+    passo('botija registada com recarga, vasilhame e compra de vazia')
+
+    # 2. Stock inicial (ajuste)
+    ad.goto(BASE + '/#/stock')
+    gp = ad.locator('.panel', has_text='Botijas de gás')
+    expect(gp).to_be_visible(timeout=10000)
+    gp.get_by_role('button', name='Ajustar stock').click()
+    m = ad.locator('.modal')
+    m.get_by_label('Cheias contadas').fill('10'); m.get_by_label('Vazias contadas').fill('2')
+    m.get_by_label('Motivo').fill('Contagem inicial')
+    m.get_by_role('button', name='Guardar ajuste').click(); toast(ad, 'Stock ajustado')
+    expect(gp.locator('.gas-card').first).to_contain_text('10')
+    passo('stock inicial: 10 cheias, 2 vazias')
+
+    # 3. Telemóvel: Loja e Gás abertos ao mesmo tempo
+    mctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    op = mctx.new_page(); watch(op, 'OP')
+    op.goto(BASE)
+    expect(op.locator('.area-btn', has_text='Gás')).to_be_visible(timeout=15000)
+    op.locator('.area-btn', has_text='Loja').click()
+    op.get_by_label('Email ou nome de utilizador').fill('carlos'); op.get_by_label('Senha').fill('carlos123')
+    op.get_by_role('button', name='Entrar').click()
+    op.get_by_role('button', name='Abrir turno: Loja').click(timeout=15000)
+    expect(op.get_by_role('tab', name='Vendas')).to_be_visible(timeout=10000)
+    op.get_by_label('Valor vendido (MT)').fill('3000')
+    op.get_by_role('button', name='Registar venda').click(); toast(op, 'Venda registada')
+    op.get_by_role('button', name='Abrir outra área').click()
+    expect(op.get_by_role('heading', name='Abrir outra área')).to_be_visible()
+    op.locator('.hose-pick', has_text='Gás').click()
+    op.get_by_role('button', name='Abrir turno: Gás').click(); toast(op, 'Turno aberto: Gás')
+    expect(op.locator('.area-switch')).to_contain_text('Loja'); expect(op.locator('.area-switch')).to_contain_text('Gás')
+    expect(op.get_by_role('tab', name='Botijas')).to_be_visible()
+    shot(op, 'G02_dois_turnos')
+    passo('o caixa tem a Loja e o Gás abertos e troca entre eles')
+
+    # 4. Vendas de gás
+    op.get_by_role('radio', name=re.compile('^Troca')).click()
+    op.get_by_label('Quantidade de botijas').fill('3')
+    expect(op.locator('.kv.total')).to_contain_text('4 500,00')
+    op.get_by_role('button', name='Registar troca').click(); toast(op, 'Troca registada')
+    op.get_by_role('radio', name=re.compile('^Cheia nova')).click()
+    op.get_by_label('Quantidade de botijas').fill('1')
+    expect(op.locator('.kv.total')).to_contain_text('4 000,00')
+    op.get_by_role('button', name='Registar cheia nova').click(); toast(op, 'Cheia nova registada')
+    op.get_by_role('radio', name=re.compile('^Comprar vazia')).click()
+    op.get_by_label('Quantidade de botijas').fill('2')
+    expect(op.locator('.kv.total')).to_contain_text('Pagas ao cliente')
+    op.get_by_role('button', name='Registar compra da vazia').click(); toast(op, 'Compra registada')
+    neste = op.locator('.panel', has_text='Neste turno')
+    expect(neste).to_contain_text('4 900,00')
+    expect(neste).to_contain_text('saíram 4 cheias, entraram 5 vazias')
+    shot(op, 'G03_vendas_gas')
+    passo('troca 3, cheia nova 1, compra de 2 vazias: 4 900 MT líquidos')
+
+    # 5. A loja continua lá
+    op.locator('.area-switch').get_by_role('tab', name='Loja').click()
+    expect(op.locator('.panel', has_text='Registado neste turno')).to_contain_text('3 000,00')
+    op.locator('.area-switch').get_by_role('tab', name='Gás').click()
+
+    # 6. Fecho do gás com contagem (sistema: 6 cheias, 7 vazias; conta 6 e 6)
+    op.get_by_role('tab', name='Fecho').click()
+    expect(op.get_by_role('heading', name='1. Contagem das botijas')).to_be_visible()
+    expect(op.locator('.op-foot').get_by_role('button')).to_contain_text('Falta contar')
+    op.get_by_label('Cheias Gás 11 kg').fill('6'); op.get_by_label('Vazias Gás 11 kg').fill('6')
+    op.get_by_label('Valor (MT)').fill('4900')
+    op.get_by_role('button', name='Adicionar valor').click(); toast(op, 'Valor registado')
+    expect(op.get_by_text('Gás (vendas − vazias compradas)').first).to_be_visible()
+    shot(op, 'G04_fecho_gas')
+    op.locator('.op-foot').get_by_role('button', name='Fechar turno').click()
+    op.get_by_role('button', name='Confirmar e fechar').click()
+    expect(op.get_by_text(re.compile(r'Turno #\d+ fechado'))).to_be_visible(timeout=10000)
+    op.get_by_role('button', name='Terminar').click()
+    expect(op.get_by_role('tab', name='Vendas')).to_be_visible(timeout=10000)
+    expect(op.locator('.op-head')).to_contain_text('Loja')
+    passo('gás fechado com contagem; a loja continua aberta')
+
+    # 7. Subgerente: entrada do fornecedor
+    op.get_by_role('button', name='Recepção').click()
+    op.get_by_role('tab', name='Gás (botijas)').click()
+    expect(op.get_by_role('heading', name='Entrada de gás')).to_be_visible()
+    op.get_by_label('Quantidade de botijas cheias').fill('4')
+    op.get_by_label('Nº da factura').fill('FT-GAS 77')
+    op.get_by_role('button', name='Registar entrada').click(); toast(op, '+4 cheias, −4 vazias')
+    expect(op.locator('.gas-card').first).to_contain_text('10')
+    shot(op, 'G05_entrada')
+    passo('entrada do fornecedor: +4 cheias, −4 vazias')
+    mctx.close()
+
+    # 8. Admin: stock, contagem, alerta, turno, mapa
+    ad.goto(BASE + '/#/stock'); ad.reload()
+    gp = ad.locator('.panel', has_text='Botijas de gás')
+    card = gp.locator('.gas-card').first
+    expect(card).to_contain_text('Cheias10'); expect(card).to_contain_text('Vazias3')
+    gp.get_by_role('button', name=re.compile('Contagens no fecho')).click()
+    expect(gp.locator('tbody tr').first).to_contain_text('-1')
+    shot(ad, 'G06_stock_admin')
+    passo('admin vê o stock (10 cheias, 3 vazias) e a vazia em falta no fecho')
+    ad.goto(BASE + '/#/'); ad.reload()
+    alerta = ad.locator('.note', has_text='Botijas de gás não batem')
+    expect(alerta).to_contain_text('vazias -1')
+    alerta.get_by_role('button', name='Ver turno').click()
+    expect(ad.get_by_role('heading', name='Contagem das botijas no fecho')).to_be_visible(timeout=10000)
+    expect(ad.locator('.panel', has_text='Botijas de gás').first).to_contain_text('Vazia comprada')
+    shot(ad, 'G07_turno_admin')
+    passo('alerta no painel e detalhe do turno do gás')
+    ad.goto(BASE + '/#/relatorios'); ad.reload()
+    mapa = ad.locator('.panel', has_text='Mapa mensal para as Finanças')
+    expect(mapa.locator('tfoot')).to_be_visible(timeout=20000)
+    expect(mapa.locator('thead')).to_contain_text('Gás')
+    expect(mapa.locator('tfoot')).to_contain_text('8 500,00')
+    shot(ad, 'G08_mapa')
+    passo('mapa mensal com a coluna Gás (8 500: trocas e cheias; vazias compradas não entram)')
+    b.close()
+print('PASSOS', passos)
+print('ERRORS', errors)

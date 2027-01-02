@@ -6,6 +6,7 @@ import SwitchTankForm from '../components/SwitchTank.jsx'
 import { mt, lt, n2, dt, dtt, today, parseNum, addDays } from '../lib/format.js'
 import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input, Select, Textarea, FormModal, Tag, useAction, confirmar, VaretaDif } from '../components/ui.jsx'
 import TankBar from '../components/TankBar.jsx'
+import { GasAdmin } from '../components/Gas.jsx'
 
 export default function Stock() {
   const act = useAction()
@@ -69,6 +70,8 @@ export default function Stock() {
           </div>
         )}
       </section>
+
+      {products.some(p => p.tipo === 'gas') && <GasAdmin />}
 
       <div>
         <div className="tabs">

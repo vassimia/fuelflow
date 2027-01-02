@@ -89,7 +89,7 @@ function Products() {
           <tr key={p.id}>
             <td><span className="row" style={{ gap: 8 }}><span className="dot" style={{ background: p.cor }} /><b>{p.nome}</b></span></td>
             <td>{TIPOS_PRODUTO[p.tipo]}</td><td>{p.unidade}</td>
-            <td className="right num"><b>{mt(p.preco)}</b></td>
+            <td className="right num"><b>{mt(p.preco)}</b>{p.tipo === 'gas' && <div className="muted" style={{ fontSize: 12 }}>vasilhame {n2(p.preco_vasilhame)} · compra vazia {n2(p.preco_compra_vazia)}</div>}</td>
             <td className="right num">{data.custo[p.id] != null ? mt(data.custo[p.id]) : <span className="muted">por definir</span>}</td>
             <td className="right num">{data.custo[p.id] != null ? n2(Number(p.preco) - data.custo[p.id]) : '—'}</td>
             <td>{p.activo ? <Tag kind="validado">Activo</Tag> : <Tag>Inactivo</Tag>}</td>
@@ -112,7 +112,7 @@ function Products() {
 }
 
 function ProductForm({ product, onClose, onSaved, custo }) {
-  const [f, setF] = useState({ nome: product?.nome || '', tipo: product?.tipo || 'combustivel', unidade: product?.unidade || 'L', preco: product?.preco ?? '', cor: product?.cor || '#1F4E8C', activo: product?.activo ?? true, ordem: product?.ordem ?? 10 })
+  const [f, setF] = useState({ nome: product?.nome || '', tipo: product?.tipo || 'combustivel', unidade: product?.unidade || 'L', preco: product?.preco ?? '', cor: product?.cor || '#1F4E8C', activo: product?.activo ?? true, ordem: product?.ordem ?? 10, preco_vasilhame: product?.preco_vasilhame ?? '', preco_compra_vazia: product?.preco_compra_vazia ?? '' })
   const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
   const [abertas, setAbertas] = useState(null)   // mangueiras de turnos abertos, quando o preço muda
   const [compra, setCompra] = useState(custo != null ? String(custo) : '')
@@ -127,6 +127,12 @@ function ProductForm({ product, onClose, onSaved, custo }) {
     const preco = parseNum(f.preco)
     if (preco == null || preco < 0) throw new Error('Indica um preço válido.')
     const row = { nome: f.nome.trim(), tipo: f.tipo, unidade: f.unidade.trim() || 'L', cor: f.cor, activo: f.activo, ordem: Number(f.ordem) || 0 }
+    if (f.tipo === 'gas') {
+      const vas = parseNum(f.preco_vasilhame) ?? 0, cv = parseNum(f.preco_compra_vazia) ?? 0
+      if (vas < 0 || cv < 0) throw new Error('Os preços das botijas não podem ser negativos.')
+      row.preco_vasilhame = vas; row.preco_compra_vazia = cv
+      if (f.unidade.trim() === 'L') row.unidade = 'un'
+    }
     if (!product) {
       const [novo] = await q(supabase.from('products').insert({ ...row, preco }).select('id'))
       await guardarCompra(novo.id)
@@ -158,8 +164,12 @@ function ProductForm({ product, onClose, onSaved, custo }) {
         <Field label="Unidade" hint="L, un, balde, lata…"><Input value={f.unidade} onChange={set('unidade')} /></Field>
       </div>
       <div className="grid2">
-        <Field label="Preço de venda com IVA (MT)"><Input required value={f.preco} onChange={set('preco')} inputMode="decimal" /></Field>
-        <Field label="Preço de compra (MT)" hint="Da factura da Petromoc. Só o admin vê. As recepções novas ficam com este preço."><Input value={compra} onChange={e => setCompra(e.target.value)} inputMode="decimal" /></Field>
+        <Field label={f.tipo === 'gas' ? 'Preço da recarga (troca) com IVA (MT)' : 'Preço de venda com IVA (MT)'}><Input required value={f.preco} onChange={set('preco')} inputMode="decimal" /></Field>
+        <Field label={f.tipo === 'gas' ? 'Preço de compra da recarga (MT)' : 'Preço de compra (MT)'} hint={f.tipo === 'gas' ? 'Quanto pagas ao fornecedor por cada recarga. Só o admin vê.' : 'Da factura da Petromoc. Só o admin vê. As recepções novas ficam com este preço.'}><Input value={compra} onChange={e => setCompra(e.target.value)} inputMode="decimal" /></Field>
+        {f.tipo === 'gas' && <>
+          <Field label="Preço da botija vazia (MT)" hint="Vasilhame. Cheia nova = recarga + vasilhame."><Input value={f.preco_vasilhame} onChange={set('preco_vasilhame')} inputMode="decimal" /></Field>
+          <Field label="Preço de compra de vazia (MT)" hint="Quanto o caixa paga por uma vazia comprada a um cliente."><Input value={f.preco_compra_vazia} onChange={set('preco_compra_vazia')} inputMode="decimal" /></Field>
+        </>}
         <Field label="Cor"><Input type="color" value={f.cor} onChange={set('cor')} style={{ padding: 4 }} /></Field>
       </div>
       <Field label="Ordem na lista"><Input type="number" value={f.ordem} onChange={set('ordem')} /></Field>
@@ -353,7 +363,7 @@ function AreasServices() {
           </section>
         )
       })}
-      <p className="muted" style={{ fontSize: 13 }}>Na área Óleos, o operador vende os produtos do tipo Lubrificante, com o preço de Produtos e preços.</p>
+      <p className="muted" style={{ fontSize: 13 }}>Na área Óleos, o operador vende os produtos do tipo Lubrificante, com o preço de Produtos e preços. Na área Gás, o caixa vende as botijas do tipo Gás (troca, cheia nova, vazia) e compra vazias.</p>
       <p className="muted" style={{ fontSize: 13 }}>Com preço na tabela, o operador não consegue cobrar outro valor. Com preço 0 ("preço livre"), o operador escreve o valor cobrado.</p>
       {modal && <ServiceTypeForm tipo={modal.tipo} item={modal.s} onClose={() => setModal(null)} onSaved={reload} />}
     </div>

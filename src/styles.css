@@ -388,3 +388,22 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 .t.compact th, .t.compact td { padding-left: 9px; padding-right: 9px; }
 .t.compact th:first-child, .t.compact td:first-child { padding-left: 14px; }
+
+/* Vários turnos abertos (Loja + Gás) */
+.area-switch { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.area-switch button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; color: var(--muted); cursor: pointer; }
+.area-switch button.on { border-color: var(--blue); color: var(--ink); background: var(--blue-soft); }
+.area-switch button.add { border-style: dashed; }
+
+/* Gás: operações e quantidade */
+.gas-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gas-op { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; min-height: 84px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; }
+.gas-op b { font-size: 16px; }
+.gas-op small { color: var(--muted); font-size: 12px; line-height: 1.25; }
+.gas-op span { margin-top: auto; font-weight: 700; }
+.gas-op.on { border-color: var(--blue); background: var(--blue-soft); }
+.gas-op.out span { color: var(--red); }
+.stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; }
+.stepper button { border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 26px; font-weight: 600; cursor: pointer; }
+.stepper input { text-align: center; }
+.kv.total.neg span:last-child { color: var(--red); }

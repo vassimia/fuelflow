@@ -3,12 +3,78 @@ import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
 import { getTanks, getProducts, getSides, byId } from '../lib/refs.js'
 import { lt, n2, dtt, parseNum } from '../lib/format.js'
-import { Btn, Field, Input, Textarea, Icon, Loading, ErrorNote, Empty, useAction } from '../components/ui.jsx'
+import { Btn, Field, Input, Textarea, Icon, Loading, ErrorNote, Empty, useAction, useToast } from '../components/ui.jsx'
 import TankBar from '../components/TankBar.jsx'
+import { useGasData, GasStockCards, GasEntryFields, entradaVazia, gravarEntrada } from '../components/Gas.jsx'
+import { GAS_TIPOS } from '../lib/refs.js'
 
 // Recepção de combustível (descarga do camião), feita pelo subgerente no telemóvel.
 // Vareta antes e depois: os litros que entraram comparam-se com os litros da guia.
 export default function Reception({ onBack }) {
+  const prods = useData(() => getProducts(), [])
+  const temGas = (prods.data || []).some(p => p.tipo === 'gas' && p.activo)
+  const [modo, setModo] = useState('fuel')
+  const seg = temGas && (
+    <div className="seg" role="tablist" aria-label="Tipo de recepção">
+      <button role="tab" aria-selected={modo === 'fuel'} className={modo === 'fuel' ? 'on' : ''} onClick={() => setModo('fuel')}>Combustível</button>
+      <button role="tab" aria-selected={modo === 'gas'} className={modo === 'gas' ? 'on' : ''} onClick={() => setModo('gas')}>Gás (botijas)</button>
+    </div>
+  )
+  return modo === 'gas' && temGas ? <GasReception onBack={onBack} seg={seg} /> : <FuelReception onBack={onBack} seg={seg} />
+}
+
+// Entrada de botijas do fornecedor de gás
+function GasReception({ onBack, seg }) {
+  const act = useAction()
+  const toast = useToast()
+  const { data, loading, error, reload } = useGasData({ admin: false })
+  const [f, setF] = useState(null)
+  const [busy, setBusy] = useState(false)
+  if (loading && !data) return <Loading />
+  if (error) return <div className="op-body"><ErrorNote error={error} onRetry={reload} /></div>
+  const botijas = data.botijas.filter(b => b.activo)
+  const form = f || entradaVazia(botijas)
+  async function registar() {
+    setBusy(true)
+    const ok = await act(() => gravarEntrada(form))
+    setBusy(false)
+    if (ok) { toast(ok); setF(null); window.scrollTo(0, 0); reload() }
+  }
+  return (
+    <>
+      <div className="op-body">
+        {seg}
+        <div className="op-title row" style={{ alignItems: 'flex-start' }}>
+          <div style={{ flex: 1 }}><h1>Entrada de gás</h1><p className="muted">Regista as botijas cheias que o fornecedor deixou e as vazias que levou.</p></div>
+          {onBack && <Btn small variant="secondary" icon="back" onClick={onBack}>Turnos</Btn>}
+        </div>
+        <section className="stack" style={{ gap: 10 }}>
+          <h2>Stock agora</h2>
+          <GasStockCards stock={data.stock} />
+        </section>
+        {botijas.length > 0 && <section className="stack" style={{ gap: 10 }}>
+          <h2>Nova entrada</h2>
+          <GasEntryFields botijas={botijas} f={form} setF={(fn) => setF(typeof fn === 'function' ? fn(form) : fn)} />
+        </section>}
+        <section className="panel" style={{ marginTop: 8 }}>
+          <div className="panel-head"><h3>Últimas entradas</h3></div>
+          {data.moves.length === 0 ? <div className="panel-body muted">Ainda sem entradas.</div> : (
+            <table className="t"><tbody>{data.moves.map(m => (
+              <tr key={m.id}>
+                <td><b>{m.quantidade} × {data.prod[m.product_id]?.nome}</b><div className="muted" style={{ fontSize: 13 }}>{GAS_TIPOS[m.tipo]} · {dtt(m.created_at)}{m.factura ? ` · Factura ${m.factura}` : ''}</div></td>
+              </tr>
+            ))}</tbody></table>
+          )}
+        </section>
+      </div>
+      {botijas.length > 0 && <div className="op-foot"><div>
+        <Btn big icon="check" disabled={busy} onClick={registar}>{busy ? 'A registar…' : 'Registar entrada'}</Btn>
+      </div></div>}
+    </>
+  )
+}
+
+function FuelReception({ onBack, seg }) {
   const act = useAction()
   const { data, loading, error, reload } = useData(async () => {
     const [tanks, products, sides, recent] = await Promise.all([
@@ -48,6 +114,7 @@ export default function Reception({ onBack }) {
   return (
     <>
       <div className="op-body">
+        {seg}
         <div className="op-title row" style={{ alignItems: 'flex-start' }}>
           <div style={{ flex: 1 }}><h1>Recepção de combustível</h1><p className="muted">Regista cada descarga do camião cisterna no tanque onde foi feita.</p></div>
           {onBack && <Btn small variant="secondary" icon="back" onClick={onBack}>Turnos</Btn>}

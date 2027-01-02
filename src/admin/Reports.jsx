@@ -253,16 +253,17 @@ function MapaMensal() {
       q(supabase.from('shifts').select('id, side_id, fechado_em').neq('estado', 'aberto').gte('fechado_em', dayStart(de)).lte('fechado_em', dayEnd(ate))),
     ])
     const ids = shifts.map(s => s.id)
-    let readings = [], other = [], services = []
+    let readings = [], other = [], services = [], gas = []
     for (const part of chunk(ids, 150)) {
-      const [r, o, sv] = await Promise.all([
+      const [r, o, sv, g] = await Promise.all([
         q(supabase.from('shift_readings').select('shift_id, product_id, litros, valor').in('shift_id', part)),
         q(supabase.from('other_sales').select('shift_id, total').in('shift_id', part)),
         q(supabase.from('area_services').select('shift_id, valor').in('shift_id', part)),
+        q(supabase.from('gas_movements').select('shift_id, valor').in('shift_id', part).gt('valor', 0)),
       ])
-      readings = readings.concat(r); other = other.concat(o); services = services.concat(sv)
+      readings = readings.concat(r); other = other.concat(o); services = services.concat(sv); gas = gas.concat(g)
     }
-    return { products, sides, settings, shifts, readings, other, services }
+    return { products, sides, settings, shifts, readings, other, services, gas }
   }, [de, ate])
 
   if (loading && !data) return <section className="panel"><Loading /></section>
@@ -271,7 +272,7 @@ function MapaMensal() {
   const prod = byId(data.products), lado = byId(data.sides)
   const combustivel = (pid) => /gas[oó]leo|diesel/i.test(prod[pid]?.nome || '') ? 'diesel' : 'gasolina'
   const turno = Object.fromEntries(data.shifts.map(s => [s.id, { dia: toISODate(s.fechado_em), tipo: lado[s.side_id]?.tipo }]))
-  const vazio = () => ({ diesel: 0, gasolina: 0, recauchutagem: 0, lavagem: 0, oleos: 0, loja: 0, total: 0, litros: { diesel: 0, gasolina: 0 } })
+  const vazio = () => ({ diesel: 0, gasolina: 0, recauchutagem: 0, lavagem: 0, oleos: 0, gas: 0, loja: 0, total: 0, litros: { diesel: 0, gasolina: 0 } })
   const porDia = {}
   for (let d = de; d <= ate; d = addDays(d, 1)) porDia[d] = { dia: d, ...vazio() }
   const somar = (shiftId, col, valor, litros) => {
@@ -281,6 +282,7 @@ function MapaMensal() {
   }
   data.readings.forEach(r => somar(r.shift_id, combustivel(r.product_id), r.valor, r.litros))
   data.other.forEach(o => { const t = turno[o.shift_id]; somar(o.shift_id, t?.tipo === 'oleos' ? 'oleos' : 'loja', o.total) })
+  data.gas.forEach(m => somar(m.shift_id, 'gas', m.valor))
   data.services.forEach(x => { const t = turno[x.shift_id]; if (t && ['recauchutagem', 'lavagem', 'loja'].includes(t.tipo)) somar(x.shift_id, t.tipo, x.valor) })
   const dias = Object.values(porDia)
   const totais = dias.reduce((a, d) => {
@@ -290,9 +292,9 @@ function MapaMensal() {
   }, vazio())
 
   const csv = () => downloadCSV(`mapa_vendas_${mes}.csv`, [
-    ['Dia', 'Diesel (L)', 'Diesel (MT)', 'Gasolina (L)', 'Gasolina (MT)', 'Recauchutagem', 'Lavagem', 'Óleos', 'Loja', 'Total do dia'],
-    ...dias.map(d => [d.dia, d.litros.diesel, d.diesel, d.litros.gasolina, d.gasolina, d.recauchutagem, d.lavagem, d.oleos, d.loja, d.total]),
-    ['Total do mês', totais.litros.diesel, totais.diesel, totais.litros.gasolina, totais.gasolina, totais.recauchutagem, totais.lavagem, totais.oleos, totais.loja, totais.total],
+    ['Dia', 'Diesel (L)', 'Diesel (MT)', 'Gasolina (L)', 'Gasolina (MT)', 'Recauchutagem', 'Lavagem', 'Óleos', 'Gás', 'Loja', 'Total do dia'],
+    ...dias.map(d => [d.dia, d.litros.diesel, d.diesel, d.litros.gasolina, d.gasolina, d.recauchutagem, d.lavagem, d.oleos, d.gas, d.loja, d.total]),
+    ['Total do mês', totais.litros.diesel, totais.diesel, totais.litros.gasolina, totais.gasolina, totais.recauchutagem, totais.lavagem, totais.oleos, totais.gas, totais.loja, totais.total],
   ])
   const v = (x) => (x ? n2(x) : <span className="muted">—</span>)
   return (
@@ -304,14 +306,14 @@ function MapaMensal() {
         <Btn small icon="print" onClick={() => printDoc(<MapaDoc settings={data.settings} mesNome={mesNome} dias={dias} totais={totais} />)}>Imprimir mapa</Btn>
       </div>
       <div className="table-wrap" style={{ maxHeight: 520 }}><table className="t compact">
-        <thead><tr><th>Dia</th><th className="right">Diesel (L)</th><th className="right">Diesel</th><th className="right">Gasolina (L)</th><th className="right">Gasolina</th><th className="right">Recauchutagem</th><th className="right">Lavagem</th><th className="right">Óleos</th><th className="right">Loja</th><th className="right">Total do dia</th></tr></thead>
+        <thead><tr><th>Dia</th><th className="right">Diesel (L)</th><th className="right">Diesel</th><th className="right">Gasolina (L)</th><th className="right">Gasolina</th><th className="right">Recauchutagem</th><th className="right">Lavagem</th><th className="right">Óleos</th><th className="right">Gás</th><th className="right">Loja</th><th className="right">Total do dia</th></tr></thead>
         <tbody>{dias.map(d => (
           <tr key={d.dia}>
             <td className="num">{dt(d.dia)}</td>
             <td className="right num">{v(d.litros.diesel)}</td><td className="right num">{v(d.diesel)}</td>
             <td className="right num">{v(d.litros.gasolina)}</td><td className="right num">{v(d.gasolina)}</td>
             <td className="right num">{v(d.recauchutagem)}</td><td className="right num">{v(d.lavagem)}</td>
-            <td className="right num">{v(d.oleos)}</td><td className="right num">{v(d.loja)}</td>
+            <td className="right num">{v(d.oleos)}</td><td className="right num">{v(d.gas)}</td><td className="right num">{v(d.loja)}</td>
             <td className="right num"><b>{v(d.total)}</b></td>
           </tr>
         ))}</tbody>
@@ -320,11 +322,11 @@ function MapaMensal() {
           <td className="right num">{n2(totais.litros.diesel)}</td><td className="right num">{mt(totais.diesel)}</td>
           <td className="right num">{n2(totais.litros.gasolina)}</td><td className="right num">{mt(totais.gasolina)}</td>
           <td className="right num">{mt(totais.recauchutagem)}</td><td className="right num">{mt(totais.lavagem)}</td>
-          <td className="right num">{mt(totais.oleos)}</td><td className="right num">{mt(totais.loja)}</td>
+          <td className="right num">{mt(totais.oleos)}</td><td className="right num">{mt(totais.gas)}</td><td className="right num">{mt(totais.loja)}</td>
           <td className="right num">{mt(totais.total)}</td>
         </tr></tfoot>
       </table></div>
-      <div className="panel-body muted" style={{ fontSize: 13, paddingTop: 10 }}>Vendas dos turnos fechados em cada dia, com IVA. Diesel e gasolina incluem as vendas a crédito. O Posto AMAD entra no diesel e na gasolina.</div>
+      <div className="panel-body muted" style={{ fontSize: 13, paddingTop: 10 }}>Vendas dos turnos fechados em cada dia, com IVA. Diesel e gasolina incluem as vendas a crédito. O Posto AMAD entra no diesel e na gasolina. No gás contam as trocas e as botijas vendidas (as vazias compradas são despesa e não entram).</div>
     </section>
   )
 }
