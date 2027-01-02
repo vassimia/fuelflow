@@ -408,3 +408,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stepper input { text-align: center; }
 .kv.total.neg span:last-child { color: var(--red); }
 .btn.danger-txt { color: var(--red); }
+
+/* Totais no fim das tabelas (turno) */
+.t tfoot td { border-top: 1px solid var(--line); font-weight: 600; background: var(--surface-2, #f6f8fb); }
+.t tfoot tr.grand td { border-top: 2px solid var(--ink); font-weight: 800; }
+.kv.sub { color: var(--muted); font-size: 14px; padding: 2px 0; border: 0; }

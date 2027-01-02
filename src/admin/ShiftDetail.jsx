@@ -83,8 +83,7 @@ export default function ShiftDetail({ id, go }) {
         {aberto && <div className="note warn" style={{ marginTop: 8 }}>Turno em curso: os valores abaixo são provisórios. O operador fecha o turno no telemóvel, ou podes fechá-lo aqui.</div>}
       </div>
 
-      <div className="detail">
-        <div className="stack">
+      <div className="stack" style={{ gap: 18, maxWidth: 1100 }}>
         {services.length > 0 && (
           <section className="panel">
             <div className="panel-head"><h2>{tipo === 'loja' ? 'Vendas da loja' : 'Serviços'}</h2><div className="spacer" /><b className="num">{services.length} · {mt(services.reduce((a, x) => a + Number(x.valor), 0))}</b></div>
@@ -134,6 +133,8 @@ export default function ShiftDetail({ id, go }) {
           </section>
         )}
 
+
+        </div>
         {tipo === 'combustivel' && <section className="panel">
           <div className="panel-head"><h2>Leituras das mangueiras</h2><div className="spacer" /><span className="num muted">{lt(litros)} no total</span></div>
           <ShiftReadings readings={readings} hoses={hoses} products={products} tolManual={data.tolManual} />
@@ -143,7 +144,62 @@ export default function ShiftDetail({ id, go }) {
             </div>
           )}
         </section>}
-
+        {(tipo === 'combustivel' || credit.length > 0) && <section className="panel">
+          <div className="panel-head"><h2>Lançamentos a crédito</h2><div className="spacer" /><span className="num muted">{credit.length} lançamento{credit.length === 1 ? '' : 's'}</span></div>
+          {credit.length === 0 ? <div className="panel-body muted">Nenhum lançamento neste turno.</div> : (
+            <div className="table-wrap"><table className="t compact">
+              <thead><tr><th>Cliente</th><th>Requisição · matrícula · motorista</th><th>Produto</th><th className="right">Litros</th><th className="right">Valor</th><th /></tr></thead>
+              <tbody>
+                {credit.map(c => (
+                  <tr key={c.id}>
+                    <td><b className="click" onClick={() => go('clientes/' + c.client_id)} style={{ cursor: 'pointer' }}>{clients[c.client_id]?.nome}</b>
+                      <div style={{ marginTop: 2 }}>{c.foto_path ? <PhotoButton path={c.foto_path} /> : <span className="nophoto">sem foto</span>}</div></td>
+                    <td className="muted" style={{ fontSize: 13 }}>{[c.requisicao && 'Req. ' + c.requisicao, c.matricula, c.motorista].filter(Boolean).join(' · ') || '—'}</td>
+                    <td><span className="dot" style={{ background: products[c.product_id]?.cor, marginRight: 6 }} />{products[c.product_id]?.nome}</td>
+                    <td className="right num">{n2(c.quantidade)}{products[c.product_id]?.unidade !== 'L' ? ' ' + (products[c.product_id]?.unidade || '') : ''}</td>
+                    <td className="right num"><b>{mt(c.total)}</b></td>
+                    <td style={{ width: 40 }}>{!c.invoice_id && <button className="x" aria-label="Apagar" onClick={() => apagar('credit_sales', c, 'este lançamento')}>✕</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                {porProduto(credit, c => c.product_id, c => c.quantidade, c => c.total).map(x => (
+                  <tr key={x.id} className="sub"><td colSpan={3}>Total {products[x.id]?.nome}</td><td className="right num">{lt(x.litros)}</td><td className="right num">{mt(x.valor)}</td><td /></tr>
+                ))}
+                {new Set(credit.map(c => c.product_id)).size > 1 && <tr className="grand"><td colSpan={3}>Total a crédito</td><td className="right num">{lt(credit.reduce((a, c) => a + Number(c.quantidade), 0))}</td><td className="right num">{mt(credit.reduce((a, c) => a + Number(c.total), 0))}</td><td /></tr>}
+              </tfoot>
+            </table></div>
+          )}
+        </section>}
+        {(tipo === 'oleos' || other.length > 0) && <section className="panel">
+          <div className="panel-head"><h2>{tipo === 'oleos' ? 'Vendas de óleos' : 'Outras vendas'}</h2></div>
+          <div className="panel-body">
+            {other.length === 0 ? <p className="muted">Nenhuma.</p> : (
+              <table className="t"><tbody>
+                {other.map(o => (
+                  <tr key={o.id}>
+                    <td>{n2(o.quantidade)} × {products[o.product_id]?.nome}</td>
+                    <td className="right num"><b>{mt(o.total)}</b></td>
+                    <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar('other_sales', o, 'esta venda')}>✕</button></td>
+                  </tr>
+                ))}
+              </tbody></table>
+            )}
+          </div>
+        </section>}
+        <section className="panel">
+          <div className="panel-head"><h2>Valores recebidos e saídas da caixa</h2><div className="spacer" /><b className="num">{mt(cash.reduce((a, c) => a + Number(c.valor), 0))}</b></div>
+          <div className="panel-body"><CashList cash={cash} onDelete={(c) => apagar('cash_entries', c, 'este valor')} /></div>
+        </section>
+        <section className="panel">
+          <div className="panel-head"><h2>Fecho de caixa</h2></div>
+          <div className="panel-body stack">
+            {tipo === 'combustivel' && porProduto(readings, r => r.product_id, r => r.litros, r => r.valor).map(x => (
+              <div key={x.id} className="kv sub"><span>{products[x.id]?.nome}: {lt(x.litros)}</span><span className="num">{mt(x.valor)}</span></div>
+            ))}
+            <ShiftTotals totals={totals} tipo={tipo} />
+          </div>
+        </section>
         {data.dips.length > 0 && (
           <section className="panel">
             <div className="panel-head"><h2>Vareta no fecho</h2><span className="muted">tolerância {data.tol} L</span></div>
@@ -176,55 +232,15 @@ export default function ShiftDetail({ id, go }) {
             </table></div>
           </section>
         )}
-          {(tipo === 'combustivel' || credit.length > 0) && <section className="panel">
-            <div className="panel-head"><h2>Lançamentos a crédito</h2><div className="spacer" /><b className="num">{mt(credit.reduce((a, c) => a + Number(c.total), 0))}</b></div>
-            {credit.length === 0 ? <div className="panel-body muted">Nenhum lançamento neste turno.</div> : (
-              <div className="table-wrap"><table className="t"><tbody>
-                {credit.map(c => (
-                  <tr key={c.id}>
-                    <td><b className="click" onClick={() => go('clientes/' + c.client_id)} style={{ cursor: 'pointer' }}>{clients[c.client_id]?.nome}</b>
-                      <div className="muted" style={{ fontSize: 13 }}>{[c.requisicao && 'Req. ' + c.requisicao, c.matricula, c.motorista].filter(Boolean).join(' · ')}</div>
-                      <div style={{ marginTop: 4 }}>{c.foto_path ? <PhotoButton path={c.foto_path} small={false} /> : <span className="nophoto">sem foto</span>}</div></td>
-                    <td className="num">{n2(c.quantidade)} {products[c.product_id]?.unidade} {products[c.product_id]?.nome}</td>
-                    <td className="right num"><b>{mt(c.total)}</b></td>
-                    <td style={{ width: 40 }}>{!c.invoice_id && <button className="x" aria-label="Apagar" onClick={() => apagar('credit_sales', c, 'este lançamento')}>✕</button>}</td>
-                  </tr>
-                ))}
-              </tbody></table></div>
-            )}
-          </section>}
-          {(tipo === 'oleos' || other.length > 0) && <section className="panel">
-            <div className="panel-head"><h2>{tipo === 'oleos' ? 'Vendas de óleos' : 'Outras vendas'}</h2></div>
-            <div className="panel-body">
-              {other.length === 0 ? <p className="muted">Nenhuma.</p> : (
-                <table className="t"><tbody>
-                  {other.map(o => (
-                    <tr key={o.id}>
-                      <td>{n2(o.quantidade)} × {products[o.product_id]?.nome}</td>
-                      <td className="right num"><b>{mt(o.total)}</b></td>
-                      <td style={{ width: 40 }}><button className="x" aria-label="Apagar" onClick={() => apagar('other_sales', o, 'esta venda')}>✕</button></td>
-                    </tr>
-                  ))}
-                </tbody></table>
-              )}
-            </div>
-          </section>}
-        </div>
-        <aside className="detail-aside stack">
-          <section className="panel">
-            <div className="panel-head"><h2>Fecho de caixa</h2></div>
-            <div className="panel-body stack">
-              <ShiftTotals totals={totals} tipo={tipo} />
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panel-head"><h2>Valores entregues</h2></div>
-            <div className="panel-body"><CashList cash={cash} onDelete={(c) => apagar('cash_entries', c, 'este valor')} /></div>
-          </section>
-        </aside>
-      </div>
     </div>
   )
+}
+
+// Soma litros e valor por produto (pela ordem em que aparecem: gasóleo primeiro)
+function porProduto(rows, pid, litros, valor) {
+  const m = new Map()
+  rows.forEach(r => { const k = pid(r); const x = m.get(k) || { id: k, litros: 0, valor: 0 }; x.litros += Number(litros(r) || 0); x.valor += Number(valor(r) || 0); m.set(k, x) })
+  return [...m.values()]
 }
 
 function ShiftDoc({ shift, readings, credit, other, cash, totals, hoses, products, clients, operador, lado, services = [], gas = [], gasCounts = [] }) {

@@ -4,10 +4,12 @@ import { Meter } from './ui.jsx'
 // Resumo de um turno: leituras, crédito, outras vendas, caixa e totais
 export function ShiftReadings({ readings, hoses, products, tolManual = 2 }) {
   const temManual = readings.some(r => r.manual_final != null)
+  const produtos = []
+  readings.forEach(r => { let x = produtos.find(p => p.id === r.product_id); if (!x) produtos.push(x = { id: r.product_id, litros: 0, valor: 0 }); x.litros += Number(r.litros || 0); x.valor += Number(r.valor || 0) })
   return (
     <div className="table-wrap">
       <table className="t compact">
-        <thead><tr><th>Mangueira</th><th className="right">Inicial</th><th className="right">Final</th><th className="right">{temManual ? 'Litros (manual)' : 'Litros'}</th><th className="right">Preço</th><th className="right">Valor</th></tr></thead>
+        <thead><tr><th>Mangueira</th><th className="right">Inicial</th><th className="right">Final</th><th className="right">{temManual ? 'Litros (manual)' : 'Litros'}</th><th className="right">Valor</th></tr></thead>
         <tbody>
           {readings.map(r => (
             <tr key={r.id}>
@@ -21,11 +23,16 @@ export function ShiftReadings({ readings, hoses, products, tolManual = 2 }) {
                     {r.manual_dif != null && <b className={Math.abs(Number(r.manual_dif)) > tolManual ? 'neg' : Math.abs(Number(r.manual_dif)) > 0.5 ? 'warn-txt' : 'pos'}>({Number(r.manual_dif) > 0 ? '+' : Number(r.manual_dif) < 0 ? '−' : '±'}{n2(Math.abs(Number(r.manual_dif)))})</b>}
                   </div>))}
               </td>
-              <td className="right num">{n2(r.preco)}{r.mudancas?.map(c => <div key={c.id} className="muted" style={{ fontSize: 12 }}>→ {n2(c.preco_depois)} às {hm(c.feito_em)}<br />(contador {n2(c.leitura)})</div>)}</td>
-              <td className="right num"><b>{mt(r.valor)}</b></td>
+              <td className="right num"><b>{mt(r.valor)}</b>{r.mudancas?.map(c => <div key={c.id} className="muted" style={{ fontSize: 12 }}>preço mudou para {n2(c.preco_depois)} às {hm(c.feito_em)}</div>)}</td>
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          {produtos.map(x => (
+            <tr key={x.id} className="sub"><td colSpan={3}><span className="dot" style={{ background: products[x.id]?.cor, marginRight: 6 }} />Total {products[x.id]?.nome}</td><td className="right num">{lt(x.litros)}</td><td className="right num">{mt(x.valor)}</td></tr>
+          ))}
+          {produtos.length > 1 && <tr className="grand"><td colSpan={3}>Total abastecido</td><td className="right num">{lt(produtos.reduce((a, x) => a + x.litros, 0))}</td><td className="right num">{mt(produtos.reduce((a, x) => a + x.valor, 0))}</td></tr>}
+        </tfoot>
       </table>
     </div>
   )
