@@ -94,10 +94,10 @@ export default function Stock() {
                 </div>
               )
             })()}
-            {semPreco.length > 0 && <div className="note warn" style={{ margin: '0 16px 12px' }}>{semPreco.length === 1 ? 'Há 1 recepção' : `Há ${semPreco.length} recepções`} sem preço de compra (registadas pelo subgerente). Carrega em "Pôr preço" com a fatura da Petromoc à mão.</div>}
+            {semPreco.length > 0 && <div className="note warn" style={{ margin: '0 16px 12px' }}>{semPreco.length === 1 ? 'Há 1 recepção' : `Há ${semPreco.length} recepções`} sem preço de compra : o produto ainda não tinha preço de compra. Define-o em Configuração › Produtos e preços para as próximas, e carrega em "Pôr preço" nestas.</div>}
             {deliveries.length === 0 ? <Empty title="Sem recepções registadas">O subgerente regista as descargas no telemóvel, na opção "Recepção de combustível" do login dos operadores.</Empty> : (
               <div className="table-wrap"><table className="t">
-                <thead><tr><th>Data</th><th>Tanque</th><th>Guia</th><th className="right">Litros na guia</th><th className="right">Vareta antes</th><th className="right">Vareta depois</th><th className="right">Diferença</th><th className="right">Preço/L</th><th className="right">Valor da compra</th><th>Registado por</th><th /></tr></thead>
+                <thead><tr><th>Data</th><th>Tanque</th><th>Factura</th><th className="right">Litros</th><th className="right">Vareta antes</th><th className="right">Vareta depois</th><th className="right">Diferença</th><th className="right">Preço/L</th><th className="right">Valor da compra</th><th>Registado por</th><th /></tr></thead>
                 <tbody>{deliveries.map(d => {
                   const entrou = d.nivel_antes != null && d.nivel_depois != null ? Number(d.nivel_depois) - Number(d.nivel_antes) : null
                   const df = entrou != null ? entrou - Number(d.quantidade) : null
@@ -228,7 +228,7 @@ function DeliveryForm({ tanks, onClose, onSaved }) {
     const qtd = parseNum(f.quantidade)
     if (!qtd || qtd <= 0) throw new Error('Indica a quantidade recebida.')
     const custo = parseNum(f.preco_custo)
-    if (!custo || custo <= 0) throw new Error('Indica o preço de compra por litro (da fatura da Petromoc).')
+    if (custo != null && custo <= 0) throw new Error('Preço de compra inválido.')
     await q(supabase.rpc('register_delivery', {
       p_tank_id: Number(f.tank_id), p_quantidade: qtd, p_guia: f.guia, p_fornecedor: f.fornecedor,
       p_nivel_antes: parseNum(f.antes), p_nivel_depois: parseNum(f.depois), p_notas: f.notas,
@@ -242,18 +242,18 @@ function DeliveryForm({ tanks, onClose, onSaved }) {
       <Field label="Tanque"><Select required value={f.tank_id} onChange={set('tank_id')}>{tanks.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}</Select></Field>
       <div className="grid2">
         <Field label="Data"><Input type="date" required value={f.data} onChange={set('data')} /></Field>
-        <Field label="Quantidade (L)"><Input required value={f.quantidade} onChange={set('quantidade')} inputMode="decimal" autoFocus /></Field>
+        <Field label="Litros na factura"><Input required value={f.quantidade} onChange={set('quantidade')} inputMode="decimal" autoFocus /></Field>
       </div>
       <div className="grid2">
         <Field label="Fornecedor"><Input value={f.fornecedor} onChange={set('fornecedor')} /></Field>
-        <Field label="Nº da guia"><Input value={f.guia} onChange={set('guia')} /></Field>
+        <Field label="Nº da factura Petromoc"><Input value={f.guia} onChange={set('guia')} /></Field>
       </div>
       <div className="grid2">
         <Field label="Vareta antes (L)" hint="Opcional"><Input value={f.antes} onChange={set('antes')} inputMode="decimal" /></Field>
         <Field label="Vareta depois (L)" hint="Opcional"><Input value={f.depois} onChange={set('depois')} inputMode="decimal" /></Field>
       </div>
-      <Field label="Preço de compra por litro (MT)" hint={parseNum(f.preco_custo) && parseNum(f.quantidade) ? `Valor da compra: ${mt(parseNum(f.preco_custo) * parseNum(f.quantidade))}` : 'Da fatura da Petromoc.'}>
-        <Input required value={f.preco_custo} onChange={set('preco_custo')} inputMode="decimal" />
+      <Field label="Preço de compra por litro (MT)" hint={parseNum(f.preco_custo) && parseNum(f.quantidade) ? `Valor da compra: ${mt(parseNum(f.preco_custo) * parseNum(f.quantidade))}` : 'Deixa vazio para usar o preço de compra do produto (Configuração › Produtos e preços).'}>
+        <Input value={f.preco_custo} onChange={set('preco_custo')} inputMode="decimal" />
       </Field>
       <Field label="Notas"><Textarea value={f.notas} onChange={set('notas')} /></Field>
     </FormModal>

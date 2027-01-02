@@ -70,8 +70,11 @@ function Company() {
 function Products() {
   const [modal, setModal] = useState(null)
   const { data, loading, error, reload } = useData(async () => {
-    const [products, history] = await Promise.all([getProducts(), q(supabase.from('price_history').select('*').order('alterado_em', { ascending: false }).limit(50))])
-    return { products, history }
+    const [products, history, costs] = await Promise.all([getProducts(), q(supabase.from('price_history').select('*').order('alterado_em', { ascending: false }).limit(50)),
+      q(supabase.from('product_costs').select('*').order('desde', { ascending: false }))])
+    const custo = {}
+    for (const c of costs) if (custo[c.product_id] == null) custo[c.product_id] = Number(c.preco)
+    return { products, history, costs, custo }
   })
   if (loading && !data) return <Loading />
   if (error) return <ErrorNote error={error} onRetry={reload} />
@@ -81,12 +84,14 @@ function Products() {
       <div className="row"><p className="muted">Se mudares o preço de um combustível com turnos abertos, a app pede o contador de cada mangueira nesse momento: os litros até aí contam ao preço antigo e os seguintes ao preço novo.</p><div className="spacer" />
         <Btn icon="plus" onClick={() => setModal({ p: null })}>Novo produto</Btn></div>
       <section className="panel"><div className="table-wrap"><table className="t">
-        <thead><tr><th>Produto</th><th>Tipo</th><th>Unidade</th><th className="right">Preço</th><th>Estado</th><th /></tr></thead>
+        <thead><tr><th>Produto</th><th>Tipo</th><th>Unidade</th><th className="right">Preço de venda</th><th className="right">Preço de compra</th><th className="right">Margem/unid.</th><th>Estado</th><th /></tr></thead>
         <tbody>{data.products.map(p => (
           <tr key={p.id}>
             <td><span className="row" style={{ gap: 8 }}><span className="dot" style={{ background: p.cor }} /><b>{p.nome}</b></span></td>
             <td>{TIPOS_PRODUTO[p.tipo]}</td><td>{p.unidade}</td>
             <td className="right num"><b>{mt(p.preco)}</b></td>
+            <td className="right num">{data.custo[p.id] != null ? mt(data.custo[p.id]) : <span className="muted">por definir</span>}</td>
+            <td className="right num">{data.custo[p.id] != null ? n2(Number(p.preco) - data.custo[p.id]) : '—'}</td>
             <td>{p.activo ? <Tag kind="validado">Activo</Tag> : <Tag>Inactivo</Tag>}</td>
             <td className="right"><Btn small variant="ghost" icon="edit" onClick={() => setModal({ p })}>Editar</Btn></td>
           </tr>
@@ -101,22 +106,30 @@ function Products() {
           ))}</tbody></table>
         )}
       </section>
-      {modal && <ProductForm product={modal.p} onClose={() => setModal(null)} onSaved={reload} />}
+      {modal && <ProductForm product={modal.p} custo={modal.p ? data.custo[modal.p.id] : null} onClose={() => setModal(null)} onSaved={reload} />}
     </div>
   )
 }
 
-function ProductForm({ product, onClose, onSaved }) {
+function ProductForm({ product, onClose, onSaved, custo }) {
   const [f, setF] = useState({ nome: product?.nome || '', tipo: product?.tipo || 'combustivel', unidade: product?.unidade || 'L', preco: product?.preco ?? '', cor: product?.cor || '#1F4E8C', activo: product?.activo ?? true, ordem: product?.ordem ?? 10 })
   const set = (k) => (e) => setF(x => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
   const [abertas, setAbertas] = useState(null)   // mangueiras de turnos abertos, quando o preço muda
+  const [compra, setCompra] = useState(custo != null ? String(custo) : '')
+  async function guardarCompra(productId) {
+    const c = parseNum(compra)
+    if (c == null || c === custo) return
+    if (c <= 0) throw new Error('Preço de compra inválido.')
+    await q(supabase.from('product_costs').insert({ product_id: productId, preco: c }))
+  }
   const [cont, setCont] = useState({})
   async function save() {
     const preco = parseNum(f.preco)
     if (preco == null || preco < 0) throw new Error('Indica um preço válido.')
     const row = { nome: f.nome.trim(), tipo: f.tipo, unidade: f.unidade.trim() || 'L', cor: f.cor, activo: f.activo, ordem: Number(f.ordem) || 0 }
     if (!product) {
-      await q(supabase.from('products').insert({ ...row, preco }))
+      const [novo] = await q(supabase.from('products').insert({ ...row, preco }).select('id'))
+      await guardarCompra(novo.id)
       onSaved(); return 'Produto criado'
     }
     const mudaPreco = preco !== Number(product.preco)
@@ -133,6 +146,7 @@ function ProductForm({ product, onClose, onSaved }) {
       n = await q(supabase.rpc('change_product_price', { p_product_id: product.id, p_preco: preco, p_readings: readings }))
     }
     await q(supabase.from('products').update(row).eq('id', product.id))
+    await guardarCompra(product.id)
     onSaved()
     return mudaPreco ? (n ? `Preço mudado. ${n} mangueira${n > 1 ? 's' : ''} em turnos abertos passam ao preço novo a partir do contador registado.` : 'Preço mudado') : 'Produto actualizado'
   }
@@ -145,6 +159,7 @@ function ProductForm({ product, onClose, onSaved }) {
       </div>
       <div className="grid2">
         <Field label="Preço de venda com IVA (MT)"><Input required value={f.preco} onChange={set('preco')} inputMode="decimal" /></Field>
+        <Field label="Preço de compra (MT)" hint="Da factura da Petromoc. Só o admin vê. As recepções novas ficam com este preço."><Input value={compra} onChange={e => setCompra(e.target.value)} inputMode="decimal" /></Field>
         <Field label="Cor"><Input type="color" value={f.cor} onChange={set('cor')} style={{ padding: 4 }} /></Field>
       </div>
       <Field label="Ordem na lista"><Input type="number" value={f.ordem} onChange={set('ordem')} /></Field>

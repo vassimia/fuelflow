@@ -78,15 +78,15 @@ export default function Reception({ onBack }) {
         {tank && (
           <>
             <section className="stack" style={{ gap: 10 }}>
-              <h2>2. Guia</h2>
+              <h2>2. Factura</h2>
               <div className="grid2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-                <Field label="Nº da guia"><Input value={f.guia} onChange={set('guia')} autoCapitalize="characters" /></Field>
+                <Field label="Nº da factura Petromoc"><Input value={f.guia} onChange={set('guia')} autoCapitalize="characters" /></Field>
                 <Field label="Fornecedor"><Input value={f.fornecedor} onChange={set('fornecedor')} /></Field>
               </div>
-              <Field label="Litros na guia" hint={cabe != null ? `Cabem cerca de ${lt(cabe)} neste tanque.` : undefined}>
+              <Field label="Litros na factura" hint={cabe != null ? `Cabem cerca de ${lt(cabe)} neste tanque.` : undefined}>
                 <Input className="big" value={f.quantidade} onChange={set('quantidade')} inputMode="decimal" placeholder="0" />
               </Field>
-              {cabe != null && guia > cabe && <div className="note warn">A guia tem mais litros do que cabem no tanque segundo o sistema. Confirma o tanque e a medição.</div>}
+              {cabe != null && guia > cabe && <div className="note warn">A factura tem mais litros do que cabem no tanque segundo o sistema. Confirma o tanque e a medição.</div>}
             </section>
 
             <section className="stack" style={{ gap: 10 }}>
@@ -99,7 +99,7 @@ export default function Reception({ onBack }) {
               {entrou != null && (
                 <div className="panel panel-body" style={{ padding: 14 }}>
                   <div className="kv"><span>Entraram no tanque (vareta)</span><b className="num">{lt(entrou)}</b></div>
-                  <div className="kv"><span>Litros na guia</span><b className="num">{guia ? lt(guia) : '—'}</b></div>
+                  <div className="kv"><span>Litros na factura</span><b className="num">{guia ? lt(guia) : '—'}</b></div>
                   {dif != null && (
                     <div className={`kv total ${dif < -0.5 ? 'neg' : dif > 0.5 ? 'pos' : ''}`}>
                       <span>{Math.abs(dif) <= 0.5 ? 'Certo' : dif < 0 ? 'Faltam' : 'A mais'}</span>
@@ -108,7 +108,7 @@ export default function Reception({ onBack }) {
                   )}
                 </div>
               )}
-              {dif != null && dif < -0.5 && <div className="note err">Entrou menos do que diz a guia. Confirma a medição e anota nas notas antes de assinar a guia.</div>}
+              {dif != null && dif < -0.5 && <div className="note err">Entrou menos do que diz a factura. Confirma a medição e anota nas notas antes de assinar.</div>}
               <Field label="Notas"><Textarea value={f.notas} onChange={set('notas')} placeholder="Matrícula do camião, motorista, observações…" /></Field>
             </section>
           </>
@@ -122,7 +122,7 @@ export default function Reception({ onBack }) {
               const df = e != null ? e - Number(d.quantidade) : null
               return (
                 <tr key={d.id}>
-                  <td><b>{tk[d.tank_id]?.nome}</b><div className="muted" style={{ fontSize: 13 }}>{dtt(d.created_at)}{d.guia ? ` · Guia ${d.guia}` : ''}</div></td>
+                  <td><b>{tk[d.tank_id]?.nome}</b><div className="muted" style={{ fontSize: 13 }}>{dtt(d.created_at)}{d.guia ? ` · Factura ${d.guia}` : ''}</div></td>
                   <td className="right num"><b>{lt(d.quantidade)}</b>{df != null && <div className={Math.abs(df) <= 0.5 ? 'muted' : df < 0 ? 'neg' : 'pos'} style={{ fontSize: 13 }}>{Math.abs(df) <= 0.5 ? 'vareta certa' : `${df < 0 ? '−' : '+'}${n2(Math.abs(df))} L na vareta`}</div>}</td>
                 </tr>
               )
@@ -132,7 +132,7 @@ export default function Reception({ onBack }) {
       </div>
       {tank && (
         <div className="op-foot"><div>
-          <Btn big icon="check" disabled={busy || !guia || guia <= 0} onClick={registar}>{busy ? 'A registar…' : guia ? `Registar ${lt(guia)} no ${tank.nome}` : 'Escreve os litros da guia'}</Btn>
+          <Btn big icon="check" disabled={busy || !guia || guia <= 0} onClick={registar}>{busy ? 'A registar…' : guia ? `Registar ${lt(guia)} no ${tank.nome}` : 'Escreve os litros da factura'}</Btn>
         </div></div>
       )}
     </>
