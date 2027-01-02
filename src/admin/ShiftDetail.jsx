@@ -37,6 +37,17 @@ export default function ShiftDetail({ id, go }) {
   }
   const apagar = (table, row, what) => confirmar(`Apagar ${what}?`) &&
     run(() => q(supabase.from(table).delete().eq('id', row.id)), 'Apagado')
+  const apagarTurno = async () => {
+    const partes = [readings.length && `${readings.length} leituras`, credit.length && `${credit.length} lançamento${credit.length > 1 ? 's' : ''} a crédito`,
+      cash.length && `${cash.length} valor${cash.length > 1 ? 'es' : ''} entregue${cash.length > 1 ? 's' : ''}`, other.length && `${other.length} venda${other.length > 1 ? 's' : ''}`,
+      (data.services || []).length && `${data.services.length} serviço${data.services.length > 1 ? 's' : ''}/vendas da loja`, data.gas.length && `${data.gas.length} movimento${data.gas.length > 1 ? 's' : ''} de botijas`].filter(Boolean)
+    const msg = `Apagar o turno #${shift.id} (${lado}, ${operador})?\n\n` +
+      (partes.length ? `Vai apagar também: ${partes.join(', ')}.\n\n` : 'O turno está vazio.\n\n') +
+      (aberto ? '' : 'O turno já foi fechado: o stock dos tanques e os contadores das mangueiras voltam ao que eram antes dele.\n\n') +
+      'Isto não se pode desfazer.'
+    if (!confirmar(msg)) return
+    if (await act(() => q(supabase.rpc('delete_shift', { p_shift_id: id })), `Turno #${shift.id} apagado`)) go('turnos')
+  }
   const guardarNotas = () => {
     const v = window.prompt('Notas do turno', shift.notas || '')
     if (v != null) run(() => q(supabase.from('shifts').update({ notas: v }).eq('id', id)), 'Notas guardadas')
@@ -65,6 +76,7 @@ export default function ShiftDetail({ id, go }) {
             {shift.estado === 'fechado' && <Btn variant="secondary" onClick={reabrir}>Reabrir</Btn>}
             {shift.estado === 'fechado' && <Btn icon="check" onClick={validar}>Validar</Btn>}
             {shift.estado === 'validado' && <Btn variant="secondary" onClick={reabrir}>Reabrir</Btn>}
+            <Btn variant="ghost" icon="trash" className="danger-txt" onClick={apagarTurno}>Apagar turno</Btn>
           </div>
         </div>
         {shift.notas && <div className="note">{shift.notas}</div>}

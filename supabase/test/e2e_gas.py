@@ -157,6 +157,13 @@ with sync_playwright() as p:
     expect(mapa.locator('tfoot')).to_contain_text('8 500,00')
     shot(ad, 'G08_mapa')
     passo('mapa mensal com a coluna Gás (8 500: trocas e cheias; vazias compradas não entram)')
+    # 9. Admin apaga o turno da Loja aberto por engano
+    ad.goto(BASE + '/#/turnos'); ad.reload()
+    ad.locator('tbody tr', has_text='Loja').first.click()
+    ad.get_by_role('button', name='Apagar turno').click()
+    toast(ad, 'apagado')
+    expect(ad.locator('tbody tr', has_text='Loja')).to_have_count(0, timeout=10000)
+    passo('admin apaga o turno da Loja aberto por engano')
     b.close()
 print('PASSOS', passos)
 print('ERRORS', errors)

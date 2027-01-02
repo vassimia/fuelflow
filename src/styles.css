@@ -407,3 +407,4 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stepper button { border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 26px; font-weight: 600; cursor: pointer; }
 .stepper input { text-align: center; }
 .kv.total.neg span:last-child { color: var(--red); }
+.btn.danger-txt { color: var(--red); }
