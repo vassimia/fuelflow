@@ -44,6 +44,8 @@ Para testar no teu computador: copia `.env.example` para `.env`, preenche, e cor
 
 ## Como funciona
 
+**Mapa mensal para as Finanças**: Relatórios › Mapa mensal para as Finanças. Escolhe o mês e carrega em Imprimir mapa (A4 deitado, uma página): uma linha por dia com diesel e gasolina (litros e valor), recauchutagem, lavagem, óleos, loja e total, e o total do mês de cada área. Também em CSV.
+
 **Compras e margem do combustível**: o preço de compra define-se no produto (Configuração › Produtos e preços, só o admin). Cada recepção é uma compra e guarda sozinha o preço em vigor; o subgerente regista só o nº da factura da Petromoc, os litros e a vareta. Relatórios › Compras e margem do combustível mostra o custo médio, o custo das vendas e a margem bruta por produto.
 
 **Leitura manual e electrónica**: o electrónico conta as vendas; o manual é pedido no fecho e na troca de tanque. Se os litros diferirem mais que a tolerância (Configuração › Empresa, 2 L), aparece um aviso no painel. Os contadores manuais acertam-se em Preparar lado ou em Mangueiras › Acertar contadores.

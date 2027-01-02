@@ -105,3 +105,49 @@ export function InvoiceDoc({ settings, invoice, client, sales, products }) {
     </div>
   )
 }
+
+// Mapa mensal de vendas diárias por área (para as Finanças). A4 deitado, uma linha por dia, numa página.
+export const MAPA_COLUNAS = [
+  ['diesel', 'Diesel'], ['gasolina', 'Gasolina'], ['recauchutagem', 'Recauchutagem'], ['lavagem', 'Lavagem'], ['oleos', 'Óleos'], ['loja', 'Loja'],
+]
+export function MapaDoc({ settings, mesNome, dias, totais }) {
+  const v = (x) => (x ? n2(x) : <span className="zero">–</span>)
+  return (
+    <div className="doc mapa-doc">
+      <style>{'@page { size: A4 landscape; margin: 8mm 10mm; } .mapa-doc .doc-head { padding-bottom: 6px; } .mapa-doc .doc-head h1 { font-size: 17px; } .mapa-doc table { font-size: 10px; margin-top: 8px; } .mapa-doc th, .mapa-doc td { padding: 2px 5px; line-height: 1.25; } .mapa-doc .zero { color: #999; } .mapa-doc tr.total td { font-weight: 700; border-top: 2px solid #000; border-bottom: none; padding-top: 4px; } .mapa-doc tr { break-inside: avoid; }'}</style>
+      <Header settings={settings} title="Mapa de vendas diárias" right={<div><b>{mesNome}</b><div>Valores em MT, com IVA</div></div>} />
+      <table>
+        <thead>
+          <tr>
+            <th rowSpan={2}>Dia</th>
+            <th className="r" colSpan={2}>Diesel</th><th className="r" colSpan={2}>Gasolina</th>
+            {MAPA_COLUNAS.slice(2).map(([k, l]) => <th key={k} className="r" rowSpan={2}>{l}</th>)}
+            <th className="r" rowSpan={2}>Total do dia</th>
+          </tr>
+          <tr><th className="r">Litros</th><th className="r">Valor</th><th className="r">Litros</th><th className="r">Valor</th></tr>
+        </thead>
+        <tbody>{dias.map(d => (
+          <tr key={d.dia}>
+            <td>{dt(d.dia)}</td>
+            <td className="r">{v(d.litros.diesel)}</td><td className="r">{v(d.diesel)}</td>
+            <td className="r">{v(d.litros.gasolina)}</td><td className="r">{v(d.gasolina)}</td>
+            {MAPA_COLUNAS.slice(2).map(([k]) => <td key={k} className="r">{v(d[k])}</td>)}
+            <td className="r"><b>{v(d.total)}</b></td>
+          </tr>
+        ))}
+          <tr className="total">
+            <td>Total do mês</td>
+            <td className="r">{n2(totais.litros.diesel)}</td><td className="r">{n2(totais.diesel)}</td>
+            <td className="r">{n2(totais.litros.gasolina)}</td><td className="r">{n2(totais.gasolina)}</td>
+            {MAPA_COLUNAS.slice(2).map(([k]) => <td key={k} className="r">{n2(totais[k])}</td>)}
+            <td className="r">{n2(totais.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 28, fontSize: 12 }}>
+        <span>Emitido em {new Date().toLocaleDateString('pt-PT')} · FuelFlow</span>
+        <span style={{ minWidth: 240, borderTop: '1px solid #000', textAlign: 'center', paddingTop: 4 }}>O responsável</span>
+      </div>
+    </div>
+  )
+}

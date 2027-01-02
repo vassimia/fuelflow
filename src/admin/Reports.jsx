@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { supabase, q } from '../lib/supabase.js'
 import { useData } from '../lib/hooks.js'
 import { getProducts, getProfiles, getClients, getHoses, getTanks, getSides, byId } from '../lib/refs.js'
-import { mt, lt, n2, dt, monthStart, today, toISODate, dayStart, dayEnd, downloadCSV } from '../lib/format.js'
-import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input } from '../components/ui.jsx'
+import { mt, lt, n2, dt, monthStart, monthEnd, today, toISODate, dayStart, dayEnd, downloadCSV, addDays } from '../lib/format.js'
+import { MapaDoc, MAPA_COLUNAS } from '../components/Docs.jsx'
+import { getSettings } from '../lib/refs.js'
+import { PageHead, Loading, ErrorNote, Empty, Btn, Field, Input, Select, printDoc } from '../components/ui.jsx'
 
 const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n))
 
@@ -137,6 +139,8 @@ export default function Reports() {
         <div><div className="v">{shifts.length}</div><div className="l">Turnos fechados</div></div>
       </div>
 
+      <MapaMensal />
+
       <Section title="Compras e margem do combustível" onCSV={() => downloadCSV(`margem_${tag}.csv`, [['Produto', 'Litros comprados', 'Valor das compras', 'Custo médio/L', 'Litros vendidos', 'Vendas', 'Custo das vendas', 'Margem bruta', 'Margem/L'], ...margem.map(m => [m.p.nome, m.litrosComp, m.valorComp, m.custo ?? '', m.litros, m.vendas, m.custoVendas ?? '', m.margem ?? '', m.custo != null && m.litros ? m.margem / m.litros : ''])])}>
         {margem.length === 0 ? <div className="panel-body muted">Sem vendas nem compras de combustível no período.</div> : <>
           <div className="table-wrap"><table className="t">
@@ -232,6 +236,95 @@ function Section({ title, onCSV, children }) {
     <section className="panel">
       <div className="panel-head"><h2>{title}</h2><div className="spacer" /><Btn small variant="ghost" icon="download" onClick={onCSV}>CSV</Btn></div>
       <div className="table-wrap">{children}</div>
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------- Mapa mensal para as Finanças
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+function MapaMensal() {
+  const [mes, setMes] = useState(() => today().slice(0, 7))
+  const de = mes + '-01'
+  const ate = monthEnd(new Date(de + 'T12:00:00'))
+  const mesNome = `${MESES[Number(mes.slice(5, 7)) - 1]} de ${mes.slice(0, 4)}`
+  const { data, loading, error, reload } = useData(async () => {
+    const [products, sides, settings, shifts] = await Promise.all([
+      getProducts(), getSides(), getSettings(),
+      q(supabase.from('shifts').select('id, side_id, fechado_em').neq('estado', 'aberto').gte('fechado_em', dayStart(de)).lte('fechado_em', dayEnd(ate))),
+    ])
+    const ids = shifts.map(s => s.id)
+    let readings = [], other = [], services = []
+    for (const part of chunk(ids, 150)) {
+      const [r, o, sv] = await Promise.all([
+        q(supabase.from('shift_readings').select('shift_id, product_id, litros, valor').in('shift_id', part)),
+        q(supabase.from('other_sales').select('shift_id, total').in('shift_id', part)),
+        q(supabase.from('area_services').select('shift_id, valor').in('shift_id', part)),
+      ])
+      readings = readings.concat(r); other = other.concat(o); services = services.concat(sv)
+    }
+    return { products, sides, settings, shifts, readings, other, services }
+  }, [de, ate])
+
+  if (loading && !data) return <section className="panel"><Loading /></section>
+  if (error) return <section className="panel panel-body"><ErrorNote error={error} onRetry={reload} /></section>
+
+  const prod = byId(data.products), lado = byId(data.sides)
+  const combustivel = (pid) => /gas[oó]leo|diesel/i.test(prod[pid]?.nome || '') ? 'diesel' : 'gasolina'
+  const turno = Object.fromEntries(data.shifts.map(s => [s.id, { dia: toISODate(s.fechado_em), tipo: lado[s.side_id]?.tipo }]))
+  const vazio = () => ({ diesel: 0, gasolina: 0, recauchutagem: 0, lavagem: 0, oleos: 0, loja: 0, total: 0, litros: { diesel: 0, gasolina: 0 } })
+  const porDia = {}
+  for (let d = de; d <= ate; d = addDays(d, 1)) porDia[d] = { dia: d, ...vazio() }
+  const somar = (shiftId, col, valor, litros) => {
+    const t = turno[shiftId]; if (!t || !porDia[t.dia]) return
+    porDia[t.dia][col] += Number(valor || 0); porDia[t.dia].total += Number(valor || 0)
+    if (litros != null) porDia[t.dia].litros[col] += Number(litros)
+  }
+  data.readings.forEach(r => somar(r.shift_id, combustivel(r.product_id), r.valor, r.litros))
+  data.other.forEach(o => { const t = turno[o.shift_id]; somar(o.shift_id, t?.tipo === 'oleos' ? 'oleos' : 'loja', o.total) })
+  data.services.forEach(x => { const t = turno[x.shift_id]; if (t && ['recauchutagem', 'lavagem', 'loja'].includes(t.tipo)) somar(x.shift_id, t.tipo, x.valor) })
+  const dias = Object.values(porDia)
+  const totais = dias.reduce((a, d) => {
+    for (const [k] of MAPA_COLUNAS) a[k] += d[k]
+    a.total += d.total; a.litros.diesel += d.litros.diesel; a.litros.gasolina += d.litros.gasolina
+    return a
+  }, vazio())
+
+  const csv = () => downloadCSV(`mapa_vendas_${mes}.csv`, [
+    ['Dia', 'Diesel (L)', 'Diesel (MT)', 'Gasolina (L)', 'Gasolina (MT)', 'Recauchutagem', 'Lavagem', 'Óleos', 'Loja', 'Total do dia'],
+    ...dias.map(d => [d.dia, d.litros.diesel, d.diesel, d.litros.gasolina, d.gasolina, d.recauchutagem, d.lavagem, d.oleos, d.loja, d.total]),
+    ['Total do mês', totais.litros.diesel, totais.diesel, totais.litros.gasolina, totais.gasolina, totais.recauchutagem, totais.lavagem, totais.oleos, totais.loja, totais.total],
+  ])
+  const v = (x) => (x ? n2(x) : <span className="muted">—</span>)
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Mapa mensal para as Finanças</h2><div className="spacer" />
+        <Field label="Mês"><Input type="month" value={mes} onChange={e => e.target.value && setMes(e.target.value)} style={{ minHeight: 36 }} /></Field>
+        <Btn small variant="ghost" icon="download" onClick={csv}>CSV</Btn>
+        <Btn small icon="print" onClick={() => printDoc(<MapaDoc settings={data.settings} mesNome={mesNome} dias={dias} totais={totais} />)}>Imprimir mapa</Btn>
+      </div>
+      <div className="table-wrap" style={{ maxHeight: 520 }}><table className="t compact">
+        <thead><tr><th>Dia</th><th className="right">Diesel (L)</th><th className="right">Diesel</th><th className="right">Gasolina (L)</th><th className="right">Gasolina</th><th className="right">Recauchutagem</th><th className="right">Lavagem</th><th className="right">Óleos</th><th className="right">Loja</th><th className="right">Total do dia</th></tr></thead>
+        <tbody>{dias.map(d => (
+          <tr key={d.dia}>
+            <td className="num">{dt(d.dia)}</td>
+            <td className="right num">{v(d.litros.diesel)}</td><td className="right num">{v(d.diesel)}</td>
+            <td className="right num">{v(d.litros.gasolina)}</td><td className="right num">{v(d.gasolina)}</td>
+            <td className="right num">{v(d.recauchutagem)}</td><td className="right num">{v(d.lavagem)}</td>
+            <td className="right num">{v(d.oleos)}</td><td className="right num">{v(d.loja)}</td>
+            <td className="right num"><b>{v(d.total)}</b></td>
+          </tr>
+        ))}</tbody>
+        <tfoot><tr>
+          <td>Total do mês</td>
+          <td className="right num">{n2(totais.litros.diesel)}</td><td className="right num">{mt(totais.diesel)}</td>
+          <td className="right num">{n2(totais.litros.gasolina)}</td><td className="right num">{mt(totais.gasolina)}</td>
+          <td className="right num">{mt(totais.recauchutagem)}</td><td className="right num">{mt(totais.lavagem)}</td>
+          <td className="right num">{mt(totais.oleos)}</td><td className="right num">{mt(totais.loja)}</td>
+          <td className="right num">{mt(totais.total)}</td>
+        </tr></tfoot>
+      </table></div>
+      <div className="panel-body muted" style={{ fontSize: 13, paddingTop: 10 }}>Vendas dos turnos fechados em cada dia, com IVA. Diesel e gasolina incluem as vendas a crédito. O Posto AMAD entra no diesel e na gasolina.</div>
     </section>
   )
 }
